@@ -76,6 +76,7 @@ struct NowPlayingPage: View {
                     .foregroundStyle(store.showQueue ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                     .help(store.showQueue ? "Ẩn hàng đợi (⌘U)" : "Hiện hàng đợi (⌘U)")
                     .accessibilityAddTraits(store.showQueue ? .isSelected : [])
+                Button("Mini player", systemImage: "pip.enter") { store.openMini() }.help("Chuyển sang mini player (⇧⌘M)")
                 Button("Đóng", systemImage: "chevron.down") { store.showNowPlaying = false }
                     .keyboardShortcut(.cancelAction).help("Đóng (Esc)")
             }
@@ -241,14 +242,14 @@ struct PlayerPicker: View {
     var body: some View {
         MenuButton { store.playerMenu() } label: {
             HStack(spacing: 6) {
-                Image(systemName: "hifispeaker.fill")
-                if !iconOnly { Text(store.player?.name ?? "Chọn loa").lineLimit(1) }
+                Image(systemName: store.player.map(store.isLocal) == true ? "laptopcomputer" : "hifispeaker.fill")
+                if !iconOnly { Text(store.player.map(store.label) ?? "Chọn loa").lineLimit(1) }
             }
             .frame(minWidth: 26, minHeight: 26).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: iconOnly, vertical: true)
-        .help("Chọn loa").accessibilityLabel("Chọn loa, đang chọn \(store.player?.name ?? "chưa có")")
+        .help("Chọn loa").accessibilityLabel("Chọn loa, đang chọn \(store.player.map(store.label) ?? "chưa có")")
     }
 }
 
@@ -360,11 +361,15 @@ struct SimilarPane: View {
 struct MiniPlayer: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var scheme
+    /// Cửa sổ nổi riêng, thay vì popover của icon trên menu bar.
+    var floating = false
+    var close: () -> Void = {}
     let openApp: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
             NowPlaying(artwork: 60).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, floating ? 34 : 0)
             Scrubber()
             Transport()
             HStack {
@@ -374,8 +379,19 @@ struct MiniPlayer: View {
             Button("Mở HA Music", action: openApp).buttonStyle(PillStyle(height: 28))
         }
         .padding(18).frame(width: 330)
-        .background { Backdrop(strength: 1.1).ignoresSafeArea() }
+        .overlay(alignment: .topTrailing) {
+            if floating {
+                Button("Đóng mini player", systemImage: "xmark", action: close)
+                    .labelStyle(.iconOnly).buttonStyle(PillStyle(circle: true, height: 24)).help("Đóng (⌘W)")
+                    .padding(12)
+            }
+        }
+        .background {
+            Backdrop(strength: 1.1).ignoresSafeArea()
+                .contentShape(.rect).gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
+        }
         .modifier(MenuHost())
+        .clipShape(.rect(cornerRadius: floating ? 24 : 0, style: .continuous))
         // popover vừa mở là macOS khoanh khung vào nút đầu tiên
         .focusEffectDisabled()
         .tint(store.accent(scheme))

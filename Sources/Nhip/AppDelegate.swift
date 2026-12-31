@@ -17,6 +17,11 @@ final class MainWindow: NSWindow {
         return super.makeFirstResponder(responder)
     }
 
+    /// Mini player không có thanh tiêu đề nên cách đóng mặc định chỉ kêu bíp.
+    override func performClose(_ sender: Any?) {
+        if styleMask.contains(.titled) { super.performClose(sender) } else { close() }
+    }
+
     private func clearEditor() {
         guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return }
         editor.drawsBackground = false
@@ -27,6 +32,7 @@ final class MainWindow: NSWindow {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
     let store = Store()
     private var window: MainWindow?
+    private(set) var mini: MainWindow?
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var keys: Any?
@@ -44,14 +50,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         NSApp.setActivationPolicy(.regular)
         buildMenu()
         store.start()
+        store.openMini = { [weak self] in self?.showMini() }
         openWindow()
         NSApp.activate()
         observeStatusItem()
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // phím cách để phát/tạm dừng, trừ khi đang gõ chữ
-            guard let self, event.keyCode == 49, event.window === self.window,
+            guard let self, event.keyCode == 49, event.window === self.window || event.window === self.mini,
                   event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
-                  !(self.window?.firstResponder is NSText), self.store.phase == .ready else { return event }
+                  !(event.window?.firstResponder is NSText), self.store.phase == .ready else { return event }
             self.store.playPause()
             return nil
         }
@@ -61,6 +68,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !store.theme.showMenuBarIcon }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // rời server cho gọn, nhưng không để mạng treo giữ app lại
+        Task {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await self.store.local.stop() }
+                group.addTask { try? await Task.sleep(for: .seconds(1)) }
+                await group.next()
+                group.cancelAll()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        return .terminateLater
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openWindow()
@@ -97,10 +118,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             self.window = window
         }
         if preview { window?.orderFrontRegardless() } else { window?.makeKeyAndOrderFront(nil) }
+        // mở cửa sổ chính trước rồi mới đóng mini: app có thể thoát khi cửa sổ cuối cùng đóng
+        mini?.close()
+    }
+
+    /// Thu cửa sổ chính thành mini player nổi trên mọi cửa sổ khác.
+    @objc func showMini() {
+        if mini == nil {
+            let mini = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 330, height: 300), styleMask: [.borderless, .closable], backing: .buffered, defer: false)
+            mini.isPreview = window?.isPreview ?? false
+            mini.title = "HA Music mini"
+            mini.isOpaque = false
+            mini.backgroundColor = .clear
+            mini.hasShadow = true
+            mini.level = .floating
+            mini.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            mini.isReleasedWhenClosed = false
+            mini.delegate = self
+            let host = NSHostingController(rootView: MiniPlayer(floating: true, close: { [weak self] in self?.mini?.close() }) { [weak self] in
+                self?.openWindow()
+            }.environment(store))
+            host.sizingOptions = .preferredContentSize
+            mini.contentViewController = host
+            mini.setContentSize(host.sizeThatFits(in: NSSize(width: 330, height: 1000)))
+            // lần đầu nằm ở góc trên phải cửa sổ chính, sau đó nhớ chỗ người dùng đặt
+            if mini.isPreview || !mini.setFrameUsingName("mini"), let frame = window?.frame {
+                mini.setFrameTopLeftPoint(NSPoint(x: frame.maxX - mini.frame.width, y: frame.maxY))
+            }
+            if !mini.isPreview { mini.setFrameAutosaveName("mini") }
+            self.mini = mini
+        }
+        if mini?.isPreview == true { mini?.orderFrontRegardless() } else { mini?.makeKeyAndOrderFront(nil) }
+        window?.close()
     }
 
     /// Đóng cửa sổ thì bỏ luôn cây giao diện và ảnh, app chỉ còn icon trên menu bar.
     func windowWillClose(_ notification: Notification) {
+        if let mini, notification.object as? NSWindow === mini {
+            mini.contentViewController = nil
+            self.mini = nil
+            return
+        }
         window?.contentViewController = nil
         window = nil
         ArtworkLoader.shared.clear()
@@ -224,6 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         ])
         add("Cửa sổ", [
             own("Mở cửa sổ chính", #selector(showMain), "0"),
+            own("Chuyển sang mini player", #selector(showMini), "m", [.command, .shift]),
             std("Đóng", #selector(NSWindow.performClose(_:)), "w"),
             std("Thu nhỏ", #selector(NSWindow.performMiniaturize(_:)), "m"),
         ])

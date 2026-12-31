@@ -25,10 +25,14 @@ public struct ServerAddress: Equatable, Sendable {
         return host == "localhost" || host.hasSuffix(".local") || host.allSatisfy { $0.isNumber || $0 == "." }
     }
 
-    public var webSocket: URL {
+    public var webSocket: URL { socket("/ws") }
+    /// Cổng để máy này làm loa.
+    var sendspin: URL { socket("/sendspin") }
+
+    private func socket(_ path: String) -> URL {
         var parts = URLComponents(url: base, resolvingAgainstBaseURL: false)!
         parts.scheme = parts.scheme == "https" ? "wss" : "ws"
-        parts.path += "/ws"
+        parts.path += path
         return parts.url!
     }
 

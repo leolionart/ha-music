@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Phát nhạc ngay trên Mac: chọn loa "Máy này". PCM 24-bit không nén, đúng tần số gốc của bài.
+- Nút và phím `⇧⌘M` thu cửa sổ chính thành mini player nổi trên mọi cửa sổ khác.
+
 ## 0.1.0
 
 - Bản đầu: thư viện, favorite, playlist, tìm kiếm, hàng đợi, điều khiển phát, chọn loa, player menu bar, giao diện chỉnh bằng `theme.json`.

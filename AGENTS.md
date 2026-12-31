@@ -7,6 +7,7 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | WebSocket, model, địa chỉ server, nội suy vị trí phát | `Sources/NhipCore/` |
 | Trạng thái app và mọi thao tác | `Sources/Nhip/Store.swift` |
 | Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/Nhip/Playlists.swift` |
+| Phát nhạc trên máy này (giao thức Sendspin) | `Sources/NhipCore/LocalPlayer.swift` |
 | Thông số giao diện, đọc `theme.json` | `Sources/Nhip/Theme.swift` |
 | Quét LAN (Bonjour), đăng nhập Home Assistant qua trình duyệt | `Sources/NhipCore/Discovery.swift`, `SignIn.swift` |
 | Nút, thẻ, thanh trượt, menu tự vẽ | `Sources/Nhip/Controls.swift` |
@@ -51,6 +52,9 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Hàng đợi radio** (`is_dynamic`) không trộn hay lặp được. Đang lặp thì server không cho bật tự phát tiếp.
 - **Chất lượng nhạc** (`AudioFormat.swift`): Hi-Res là lossless trên 16-bit hoặc trên 48 kHz. Bài đang phát lấy theo `streamdetails` vì server có thể phát từ nguồn khác bản tốt nhất.
 - **Tên loa lặp "(AirPlay)":** lỗi của server với loa có tên chỉ một ký tự, ví dụ 💻; `Player.cleanName` xử lý khi hiển thị.
+- **Loa "Máy này"** nối cổng `/sendspin` bằng token của app, kiểu client cũ không mã hoá. Server cho phép theo mặc định (tuỳ chọn "legacy clients" của provider Sendspin); tắt đi thì loa này không nối được.
+- **Đo vị trí phát** bằng đồng hồ của `engine.outputNode`. `playerTime` của node sai 0,34% khi thiết bị chạy khác tần số của bài.
+- **`LocalPlayer(silent: true)`** chạy đủ đường tiếng nhưng không ra loa; test và chế độ thử luôn dùng nó.
 - **Cỡ cửa sổ tối thiểu** khai báo bằng `frame(minWidth:)` trong `RootView`; đặt `window.minSize` sẽ bị SwiftUI ghi đè.
 - **Ảnh bìa** chỉ có cỡ 80, 160, 256, 512, 1024.
 

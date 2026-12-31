@@ -106,6 +106,8 @@ struct Header: View {
                 .foregroundStyle(store.showQueue ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .help(store.showQueue ? "Ẩn hàng đợi (⌘U)" : "Hiện hàng đợi (⌘U)")
                 .accessibilityAddTraits(store.showQueue ? .isSelected : [])
+            Button("Mini player", systemImage: "pip.enter") { store.openMini() }
+                .labelStyle(.iconOnly).buttonStyle(.pillCircle).help("Chuyển sang mini player (⇧⌘M)")
         }
         .padding(.horizontal, 16).frame(height: Self.height)
         .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()).allowsWindowActivationEvents(true) }

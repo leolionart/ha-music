@@ -14,6 +14,8 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 
 ## Tính năng
 
+- Phát ngay trên Mac, hoặc điều khiển bất kỳ loa nào của Music Assistant
+- Mini player nổi trên mọi cửa sổ: bấm nút ở góc trên bên phải
 - Thích / bỏ thích bài hát, album, nghệ sĩ, playlist, radio ở mọi nơi
 - Thư viện, tìm kiếm, mở nghệ sĩ và album của bài
 - Quản lý playlist: tạo, đổi tên, xoá, thêm bài hoặc cả album; chọn nhiều bài để bỏ hoặc chép sang playlist khác, kéo để sắp xếp
@@ -27,7 +29,18 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 - Player nhỏ trên menu bar; đóng cửa sổ chính thì app giải phóng giao diện
 - Sửa giao diện bằng file JSON, không cần build lại
 
-HA Music là bộ điều khiển: nhạc phát ở loa bạn chọn. Muốn nghe ngay trên Mac thì cần mở app Music Assistant Companion để Mac hiện ra thành một loa.
+## Phát trên máy này
+
+Bấm tên loa ở góc phải thanh phát rồi chọn **Máy này**. Lần đầu dùng, app tự chọn sẵn nếu không có loa nào đang phát. Với các thiết bị khác, Mac hiện ra như một loa tên "<tên máy> (HA Music)", chừng nào app còn mở.
+
+Nhạc đi từ server tới Mac bằng PCM 24-bit không nén, đúng tần số gốc của bài, từ 44,1 đến 192 kHz. Để giữ chất lượng cao nhất:
+
+- Để âm lượng trong app ở 100% rồi chỉnh ở loa hoặc hệ thống.
+- Đặt tần số của loa trong Audio MIDI Setup khớp với nhạc hay nghe, nếu không macOS sẽ đổi tần số ở bước cuối.
+- Tắt cân bằng âm lượng (volume normalization) của loa này trong Music Assistant.
+- Bài Hi-Res nằm sau một bài 44,1 kHz trong hàng đợi bị server giữ ở 44,1 kHz; bấm phát thẳng bài đó thì đủ tần số.
+
+Nguồn nén sẵn như YouTube Music thì chất lượng vẫn là của nguồn đó. Đường truyền tốn khoảng 2 đến 9 Mbit/s, nên hợp với mạng nhà hơn là 4G.
 
 ## Nhạc cùng style
 
@@ -78,4 +91,5 @@ Bố cục nằm trong `Sources/Nhip/`, sửa rồi chạy lại script cài đ�
 | `⌘L` | Thích bài đang phát |
 | `⇧⌘R` | Radio theo bài đang phát |
 | `⇧⌘N` | Playlist mới |
+| `⇧⌘M`, `⌘0` | Chuyển sang mini player, về cửa sổ chính |
 | `⌘F`, `⌘U`, `⌘N`, `⌘[` | Tìm kiếm, hàng đợi, màn Đang phát, quay lại |

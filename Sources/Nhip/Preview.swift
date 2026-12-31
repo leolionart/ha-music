@@ -28,6 +28,8 @@ enum Preview {
                 try await shot(window, folder, "0-dang-nhap")
                 guard let address = ServerAddress(env["NHIP_SERVER"] ?? ""), let token = env["NHIP_TOKEN"] else { exit(2) }
                 try await store.signIn(address: address, token: token, username: "", password: "", remember: false)
+                if env["NHIP_SWITCH"] != nil { try await switchMini(store, window, folder); exit(0) }
+                if env["NHIP_LOCAL"] != nil { try await local(store, window, folder); exit(0) }
                 if env["NHIP_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
                 if env["NHIP_README"] != nil { return try await readme(store, window, folder) }
                 try await shot(window, folder, "1-yeu-thich")
@@ -96,6 +98,72 @@ enum Preview {
                 exit(1)
             }
         }
+    }
+
+    /// NHIP_SWITCH=1: bấm nút chuyển sang mini player rồi quay lại cửa sổ chính.
+    private static func switchMini(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        guard let app = NSApp.delegate as? AppDelegate else { return print("HỎNG: không có AppDelegate") }
+        store.openMini = { app.showMini() }
+        func click(_ window: NSWindow, _ x: CGFloat, _ y: CGFloat) async throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+            }
+            try await Task.sleep(for: .seconds(1))
+        }
+        func check(_ ok: Bool, _ what: String) { print(ok ? "đạt:" : "HỎNG:", what) }
+        for _ in 0..<40 where store.localPlayer?.available != true { try await Task.sleep(for: .milliseconds(200)) }
+        try await Task.sleep(for: .milliseconds(500))
+        if let song = try await store.client?.library(.track).first(where: { $0.name == "Bóng nắng" }) { store.play([song]) }
+        try await Task.sleep(for: .seconds(3))
+        try await shot(window, folder, "21-nut-mini")
+        let size = window.contentView!.bounds.size
+        try await click(window, size.width - 33, size.height - 29)
+        guard let mini = app.mini else { return print("HỎNG: bấm nút không mở mini player") }
+        check(!window.isVisible && mini.isVisible, "nút mở mini và đóng cửa sổ chính")
+        check(mini.level == .floating && mini.canBecomeKey == false, "mini nổi trên cùng, bản thử không nhận phím")
+        print("cỡ mini:", mini.frame.size)
+        try await shot(mini, folder, "22-mini-noi")
+        check(store.isPlaying, "vẫn phát khi chuyển sang mini")
+        try await click(mini, 60, 71)
+        try await shot(mini, folder, "23-mini-menu")
+        NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: mini.windowNumber,
+                                         context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!, atStart: false)
+        try await Task.sleep(for: .milliseconds(500))
+        try await click(mini, mini.frame.width / 2, 32)
+        let main = NSApp.windows.first { $0 is MainWindow && $0.isVisible && $0.styleMask.contains(.titled) }
+        check(app.mini == nil && !mini.isVisible && main != nil, "nút trong mini mở lại cửa sổ chính")
+        app.showMini()
+        try await Task.sleep(for: .milliseconds(500))
+        app.mini?.performClose(nil)
+        check(app.mini == nil, "⌘W đóng mini")
+        store.playPause()
+        try await Task.sleep(for: .milliseconds(500))
+        await store.local.stop()
+    }
+
+    /// NHIP_LOCAL=1: phát trên máy này ở chế độ câm.
+    private static func local(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        for _ in 0..<40 where store.localPlayer?.available != true { try await Task.sleep(for: .milliseconds(200)) }
+        try await Task.sleep(for: .milliseconds(500))
+        print(store.player.map(store.isLocal) == true ? "đạt:" : "HỎNG:", "tự chọn máy này", store.player?.name ?? "không có")
+        let songs = try await store.client?.library(.track) ?? []
+        store.go(.library(.track))
+        store.play([songs.first { $0.bestFormat == nil } ?? songs[0]])
+        try await Task.sleep(for: .seconds(4))
+        print(await store.local.current(), "đang phát:", store.isPlaying)
+        store.setVolume(40)
+        let size = window.contentView!.bounds.size
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: size.width - 210, y: 49), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+        }
+        try await shot(window, folder, "20-may-nay")
+        print(await store.local.current().volume == 40 ? "đạt:" : "HỎNG:", "âm lượng")
+        store.playPause()
+        try await Task.sleep(for: .seconds(1))
+        print(await store.local.current().rate == nil ? "đạt:" : "HỎNG:", "tạm dừng thì tắt thiết bị âm thanh")
+        await store.local.stop()
     }
 
     /// NHIP_FIELDS=1: bấm vào ô lọc và ô tìm kiếm, không được hiện nền trắng của ô nhập hệ thống.

@@ -179,12 +179,15 @@ public struct Player: Decodable, Identifiable, Sendable {
     public let groupMembers: [String]
     public let activeSource: String?
     public let isHidden: Bool
+    /// Mã mà app làm loa tự khai khi kết nối.
+    public let clientId: String?
 
     enum CodingKeys: String, CodingKey {
         case id = "player_id", name = "display_name", available, enabled, state
         case volume = "volume_level", groupVolume = "group_volume", groupMembers = "group_members"
-        case activeSource = "active_source", hidden, hideInUI = "hide_in_ui"
+        case activeSource = "active_source", hidden, hideInUI = "hide_in_ui", device = "device_info"
     }
+    private struct Device: Decodable { let identifiers: [String: String]? }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -196,6 +199,7 @@ public struct Player: Decodable, Identifiable, Sendable {
         activeSource = try? c.decode(String.self, forKey: .activeSource)
         let own = try? c.decode(Double.self, forKey: .volume)
         volume = groupMembers.count > 1 ? (try? c.decode(Double.self, forKey: .groupVolume)) ?? own : own
+        clientId = (try? c.decode(Device.self, forKey: .device))?.identifiers?["uuid"]
         isHidden = (try? c.decode(Bool.self, forKey: .hidden)) == true
             || (try? c.decode(Bool.self, forKey: .hideInUI)) == true
             || (try? c.decode(Bool.self, forKey: .enabled)) == false

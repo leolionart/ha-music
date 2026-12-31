@@ -156,6 +156,23 @@ private func decode<T: Decodable>(_ json: String, as: T.Type = T.self) throws ->
     #expect(try JSONDecoder().decode(QueueItem.self, from: Data(playing.utf8)).format?.quality == nil)
 }
 
+@Test func pcmKeepsSignAndChannels() throws {
+    // hai mẫu 24-bit: trái = -1, +0,5; phải = 0, -0,5
+    let data = Data([0, 0, 0x80, 0, 0, 0, 0, 0, 0x40, 0, 0, 0xC0])
+    let buffer = try #require(StreamFormat(rate: 48000, channels: 2, bits: 24).buffer(data))
+    let lanes = try #require(buffer.floatChannelData)
+    #expect(buffer.frameLength == 2)
+    #expect([lanes[0][0], lanes[0][1], lanes[1][0], lanes[1][1]] == [-1, 0.5, 0, -0.5])
+}
+
+@Test func clockTrustsFastestReply() {
+    var clock = ClockSync()
+    #expect(!clock.isReady)
+    clock.add(sent: 0, serverReceived: 1_000_900, serverSent: 1_000_900, received: 1000)
+    clock.add(sent: 2000, serverReceived: 1_002_050, serverSent: 1_002_050, received: 2100)
+    #expect(clock.offset == 1_000_000)
+}
+
 @Test func playerNameDropsRepeatedSuffix() {
     #expect(Player.cleanName("💻" + String(repeating: " (AirPlay)", count: 30)) == "💻 (AirPlay)")
     #expect(Player.cleanName("Phòng khách") == "Phòng khách")

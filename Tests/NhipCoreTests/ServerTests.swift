@@ -151,6 +151,56 @@ private let env = ProcessInfo.processInfo.environment
         try await client.run("player_queues/stop", ["queue_id": queue])
     }
 
+    @Test func thisMacPlaysAsSpeaker() async throws {
+        let client = try await connect()
+        defer { client.close() }
+        let id = "ha-music-test-" + UUID().uuidString.prefix(6)
+        let local = LocalPlayer(id: id, name: "Máy thử", volume: 50, silent: true)
+        await local.start(address: try #require(ServerAddress(env["NHIP_TEST_SERVER"]!)), token: env["NHIP_TEST_TOKEN"]!)
+        var found: Player?
+        for _ in 0..<40 where found == nil {
+            try await Task.sleep(for: .milliseconds(200))
+            found = try await client.list("players/all", of: Player.self).first { $0.clientId == id && $0.available }
+        }
+        let player = try #require(found)
+        let songs = try await client.library(.track)
+        let own = songs.filter { !$0.aliases.contains { $0.hasPrefix("test") } }
+        let song = try #require(own.first { $0.bestFormat?.quality == nil })
+        try await client.play([song.uri], on: player.id, option: .replace)
+        try await Task.sleep(for: .seconds(4))
+        var state = await local.current()
+        #expect(state.connected && state.framesPlayed > 48000 && state.peak > 0.01)
+        #expect(abs(try #require(state.drift)) < 10)
+        // tua: vẫn phải có tiếng và đúng giờ
+        try await client.run("players/cmd/seek", ["player_id": player.id, "position": 40])
+        try await client.run("players/cmd/volume_set", ["player_id": player.id, "volume_level": 33])
+        try await Task.sleep(for: .seconds(3))
+        let sought = await local.current()
+        #expect(sought.framesPlayed > state.framesPlayed + 48000 && sought.volume == 33)
+        #expect(abs(try #require(sought.drift)) < 10)
+        // bài Hi-Res phải tới máy đúng tần số gốc
+        if let hires = own.first(where: { $0.bestFormat?.sampleRate == 96000 }) {
+            try await client.play([hires.uri], on: player.id, option: .replace)
+            try await Task.sleep(for: .seconds(3))
+            let high = await local.current()
+            #expect(high.rate == 96000 && high.bits == 24 && high.framesPlayed > sought.framesPlayed + 96000)
+        }
+        try await client.run("players/cmd/pause", ["player_id": player.id])
+        try await Task.sleep(for: .seconds(1))
+        state = await local.current()
+        try await Task.sleep(for: .seconds(1))
+        #expect(await local.current().framesPlayed == state.framesPlayed)
+        #expect(await local.current().drift == nil)
+        await local.stop()
+        let stopped = ContinuousClock.now
+        var gone = false
+        while !gone, stopped.duration(to: .now) < .seconds(15) {
+            try await Task.sleep(for: .milliseconds(300))
+            gone = try await client.list("players/all", of: Player.self).first { $0.clientId == id }?.available != true
+        }
+        #expect(gone)
+    }
+
     @Test func similarAndRadio() async throws {
         // cần provider `test`, nguồn duy nhất trên server thử có gợi ý bài tương tự
         guard let queue = env["NHIP_TEST_RADIO_PLAYER"] else { return }

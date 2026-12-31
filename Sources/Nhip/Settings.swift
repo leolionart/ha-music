@@ -33,6 +33,22 @@ enum Saved {
         get { UserDefaults.standard.string(forKey: "server") }
         set { UserDefaults.standard.set(newValue, forKey: "server") }
     }
+    /// Mã cố định để server nhận ra máy này là cùng một loa sau mỗi lần mở app.
+    static var localId: String {
+        if let id = UserDefaults.standard.string(forKey: "local.id") { return id }
+        let id = "ha-music-" + UUID().uuidString.lowercased()
+        UserDefaults.standard.set(id, forKey: "local.id")
+        return id
+    }
+    static var localVolume: Int {
+        get { UserDefaults.standard.object(forKey: "local.volume") as? Int ?? 80 }
+        set { UserDefaults.standard.set(newValue, forKey: "local.volume") }
+    }
+    /// Đã chuyển sang phát trên máy này lần đầu hay chưa.
+    static var localOffered: Bool {
+        get { UserDefaults.standard.bool(forKey: "local.offered") }
+        set { UserDefaults.standard.set(newValue, forKey: "local.offered") }
+    }
     static var player: String? {
         get { UserDefaults.standard.string(forKey: "player") }
         set { UserDefaults.standard.set(newValue, forKey: "player") }

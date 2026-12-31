@@ -306,14 +306,15 @@ extension Store {
 
     func playerMenu() -> [MenuEntry] {
         func entry(_ player: Player) -> MenuEntry {
-            .action(player.name, "hifispeaker", checked: player.id == playerId, disabled: !player.available) { self.select(player) }
+            .action(label(player), isLocal(player) ? "laptopcomputer" : "hifispeaker", checked: player.id == playerId, disabled: !player.available) { self.select(player) }
         }
-        var list = players.filter { $0.available || $0.id == playerId }.map(entry)
+        var list: [MenuEntry] = [localPlayer.map(entry) ?? .action("Máy này (đang kết nối…)", "laptopcomputer", disabled: true) {}, .divider]
+        list += players.filter { ($0.available || $0.id == playerId) && !isLocal($0) }.map(entry)
         let others = players.filter { $0.available && $0.id != playerId }
         if current != nil, !others.isEmpty {
-            list += [.divider, .submenu("Chuyển nhạc sang", "arrow.right.arrow.left", others.map { player in .action(player.name, "hifispeaker") { self.transfer(to: player) } })]
+            list += [.divider, .submenu("Chuyển nhạc sang", "arrow.right.arrow.left", others.map { player in .action(label(player), isLocal(player) ? "laptopcomputer" : "hifispeaker") { self.transfer(to: player) } })]
         }
-        let away = players.filter { !$0.available && $0.id != playerId }
+        let away = players.filter { !$0.available && $0.id != playerId && !isLocal($0) }
         if !away.isEmpty { list += [.divider, .submenu("Không kết nối (\(away.count))", "wifi.slash", away.map(entry))] }
         return list
     }

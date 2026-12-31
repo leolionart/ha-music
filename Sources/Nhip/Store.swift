@@ -32,6 +32,7 @@ final class Store {
     private(set) var history: [Route] = []
     var query = ""
     var showQueue = false { didSet { if showQueue { reloadQueue() } else { queueItems = [] } } }
+    @ObservationIgnored var openMini: () -> Void = {}
     var focusSearch = 0
     var showNowPlaying = false
     var dialog: Dialog?
@@ -51,8 +52,23 @@ final class Store {
     @ObservationIgnored fileprivate var sampleItems: [QueueItem] = []
     #endif
 
-    private(set) var playerId: String? {
-        didSet { if playerId != oldValue { Saved.player = playerId } }
+    private(set) var playerId: String?
+
+    /// Máy này, hiện ra trên server như một loa.
+    @ObservationIgnored private(set) lazy var local = LocalPlayer(
+        id: Saved.localId, name: "\(Host.current().localizedName ?? "Mac") (HA Music)", volume: Saved.localVolume, silent: Self.isTesting
+    ) { Saved.localVolume = $0 }
+    @ObservationIgnored private var localRunning = false
+    var localPlayer: Player? { players.first(where: isLocal) }
+    func isLocal(_ player: Player) -> Bool { player.clientId == Saved.localId }
+    func label(_ player: Player) -> String { isLocal(player) ? "Máy này" : player.name }
+
+    private static var isTesting: Bool {
+        #if DEBUG
+        Preview.isRequested
+        #else
+        false
+        #endif
     }
 
     // MARK: Trạng thái đang phát
@@ -102,6 +118,8 @@ final class Store {
 
     func signOut() {
         retry?.cancel()
+        localRunning = false
+        Task { await local.stop() }
         client?.onClose = nil
         client?.close()
         client = nil
@@ -172,6 +190,11 @@ final class Store {
         syncProgress()
         phase = .ready
         if showQueue { reloadQueue() }
+        if !localRunning, let address {
+            localRunning = true
+            let token = token
+            Task { await local.start(address: address, token: token) }
+        }
     }
 
     private static func sorted(_ list: [Player]) -> [Player] {
@@ -180,13 +203,18 @@ final class Store {
 
     private func choosePlayer() {
         if player?.available == true { return }
-        let saved = players.first { $0.id == Saved.player && $0.available }
+        let saved = players.first { $0.available && wasPicked($0) }
         let playing = players.first { $0.available && $0.state == "playing" }
         if let pick = saved ?? playing ?? players.first(where: \.available) { playerId = pick.id }
     }
 
+    /// Loa người dùng tự chọn lần trước. App tự chọn thay thì không lưu, để còn quay về được.
+    private func wasPicked(_ player: Player) -> Bool { Saved.player == (isLocal(player) ? Self.thisMac : player.id) }
+    private static let thisMac = "this-mac"
+
     func select(_ player: Player) {
         playerId = player.id
+        Saved.player = isLocal(player) ? Self.thisMac : player.id
         syncProgress()
         if showQueue { reloadQueue() }
     }
@@ -200,6 +228,13 @@ final class Store {
             var list = players.filter { $0.id != player.id }
             list.append(player)
             players = Self.sorted(list)
+            if isLocal(player), player.available, !Saved.localOffered {
+                Saved.localOffered = true
+                // lần đầu có loa này: mặc định phát tại đây, trừ khi nhạc đang phát ở loa khác
+                if !isPlaying { select(player) }
+            }
+            // máy này nối vào sau app vài giây: quay về nếu lần trước đã chọn nó
+            if isLocal(player), player.available, playerId != player.id, wasPicked(player) { select(player) }
             if playerId == nil { choosePlayer() }
             if player.id == playerId { syncProgress() }
         case "player_removed":
