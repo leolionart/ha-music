@@ -19,6 +19,7 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 - Thích / bỏ thích bài hát, album, nghệ sĩ, playlist, radio ở mọi nơi
 - Thư viện, tìm kiếm, mở nghệ sĩ và album của bài
 - Quản lý playlist: tạo, đổi tên, xoá, thêm bài hoặc cả album; chọn nhiều bài để bỏ hoặc chép sang playlist khác, kéo để sắp xếp
+- Xoá bài hát và playlist không muốn nghe, quét lại thư viện không quay về; khôi phục được
 - Phím media trên bàn phím, tai nghe và Control Center điều khiển được cả khi đang ở app khác
 - Lọc theo thể loại, sắp xếp theo tên, mới thêm, mới nghe, nghe nhiều; app nhớ lựa chọn của từng trang
 - Radio theo bài, album, nghệ sĩ, playlist hay thể loại, lưu lại được trong mục Radio; danh sách bài cùng style với bài đang phát; hết hàng đợi thì tự phát tiếp
@@ -49,6 +50,7 @@ Nguồn nén sẵn như YouTube Music thì chất lượng vẫn là của ngu�
 Gợi ý lấy từ hai nơi: thể loại gắn trên bài trong thư viện, rồi tới nguồn nhạc của bài đó (YouTube Music, Spotify, Deezer, Apple Music, SoundCloud…). HA Music không tự nghe để đoán thể loại.
 
 - **Gắn thể loại:** bấm chuột phải vào bài, chọn **Gắn thể loại…** rồi gõ, ví dụ Drill. Làm trên album hay playlist thì gắn cho mọi bài bên trong. Nhãn lưu trên Music Assistant, không mất khi quét lại thư viện và mọi thiết bị đều thấy. Cần tài khoản có quyền quản lý thư viện; bài chưa có trong thư viện sẽ được lưu vào.
+- **Xoá bài, playlist:** bấm chuột phải rồi chọn **Xoá…**. Playlist tạo trong Music Assistant bị xoá hẳn. Bài hát và playlist từ file hay dịch vụ nhạc thì app không xoá được bản gốc, nên đánh dấu "không thích" trên server (với YouTube Music, dấu này được gửi lên cả tài khoản của bạn) và ẩn đi; lấy lại trong menu lọc, mục **Đã xoá**. App khác vẫn thấy chúng, và playlist mặc định như 500 Random tracks vẫn có thể phát trúng.
 - **Lưu radio:** bấm chuột phải, chọn **Lưu radio**, hoặc bấm **Radio mới** trong mục Radio để chọn thể loại. Đài radio trên mạng lưu vào thư viện cũng nằm ở đây.
 
 - **Radio:** bấm chuột phải vào bài, hoặc `⇧⌘R` cho bài đang phát. Bài đang nghe không bị ngắt, server tự nối bài mới mãi.

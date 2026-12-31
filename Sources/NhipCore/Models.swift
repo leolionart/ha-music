@@ -134,6 +134,8 @@ public struct MediaItem: Decodable, Hashable, Sendable {
     public var kind: MediaKind? { MediaKind(rawValue: mediaType) }
     /// Radio đã lưu: server coi nó là playlist tự đổi bài.
     public var isSavedRadio: Bool { kind == .playlist && aliases.contains { $0.hasPrefix("radio_playlist") } }
+    /// Playlist do chính Music Assistant giữ, nên xoá là mất hẳn. Playlist từ file hay dịch vụ nhạc thì lần quét sau lại thêm vào.
+    public var isKeptByServer: Bool { isSavedRadio || (kind == .playlist && aliases.contains { $0.hasPrefix("builtin://playlist/") }) }
     public var title: String {
         if isSavedRadio { return name.replacing(" Endless Mix", with: "") }
         guard let version, !version.isEmpty else { return name }

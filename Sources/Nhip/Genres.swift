@@ -40,6 +40,8 @@ struct FilterButton: View {
     @Environment(Store.self) private var store
     let kind: MediaKind
     @Binding var filter: LibraryFilter
+    /// Xem các mục đã xoá; nil thì trang này không có.
+    var erased: Binding<Bool>?
 
     private var hasGenre: Bool { [.track, .album, .artist].contains(kind) }
     private var genre: MediaItem? { store.genres.first { $0.itemId == filter.genre } }
@@ -56,7 +58,7 @@ struct FilterButton: View {
     }
 
     private var summary: String {
-        [genre?.name ?? (filter.genre == nil ? nil : "Thể loại"), filter.playedOnly ? "Đã nghe" : nil, filter.sort.label].compactMap(\.self).joined(separator: " · ")
+        [erased?.wrappedValue == true ? "Đã xoá" : nil, genre?.name ?? (filter.genre == nil ? nil : "Thể loại"), filter.playedOnly ? "Đã nghe" : nil, filter.sort.label].compactMap(\.self).joined(separator: " · ")
     }
 
     private func entries() -> [MenuEntry] {
@@ -68,6 +70,7 @@ struct FilterButton: View {
                 + store.genres.map { genre in .action(genre.name, checked: filter.genre == genre.itemId) { filter.genre = genre.itemId } })]
         }
         if kind != .radio { list += [.action("Chỉ mục đã nghe", "headphones", checked: filter.playedOnly) { filter.playedOnly.toggle() }] }
+        if let erased { list += [.divider, .action("Đã xoá", "trash", checked: erased.wrappedValue) { erased.wrappedValue.toggle() }] }
         if filter != LibraryFilter() { list += [.divider, .action("Về mặc định", "arrow.counterclockwise") { filter = LibraryFilter() }] }
         return list
     }

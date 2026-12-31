@@ -8,10 +8,11 @@ import SwiftUI
 @MainActor
 enum Preview {
     private static let env = ProcessInfo.processInfo.environment
-    @Observable final class Flags { var editing = false }
+    @Observable final class Flags { var editing = false; var erased = false }
     private static let flags = Flags()
     /// Bật chế độ sửa playlist và thẻ Cùng style để chụp.
     static var editing: Bool { get { flags.editing } set { flags.editing = newValue } }
+    static var erased: Bool { get { flags.erased } set { flags.erased = newValue } }
     static var isRequested: Bool { env["NHIP_PREVIEW"] != nil }
 
     static func run(_ store: Store, statusButton: @escaping () -> NSView?, _ open: @escaping () -> NSWindow) {
@@ -33,6 +34,7 @@ enum Preview {
                 if env["NHIP_LOCAL"] != nil { try await local(store, window, folder); exit(0) }
                 if env["NHIP_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
                 if env["NHIP_MEDIA"] != nil { try await media(store); exit(0) }
+                if env["NHIP_ERASE"] != nil { try await erase(store, window, folder); exit(0) }
                 if env["NHIP_STYLE"] != nil { try await style(store, window, folder); exit(0) }
                 if env["NHIP_README"] != nil { return try await readme(store, window, folder) }
                 try await shot(window, folder, "1-yeu-thich")
@@ -424,6 +426,42 @@ enum Preview {
         store.updateStep = .reopening
         print("gọi thoát"); fflush(stdout)
         NSApp.quitFromTask()
+    }
+
+    /// NHIP_ERASE=1: xoá một bài và một playlist từ file, xem mục Đã xoá, khôi phục.
+    private static func erase(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        func check(_ what: String, _ ok: () -> Bool) async throws {
+            for _ in 0..<100 { if ok() { return print("đạt:", what) }; try await Task.sleep(for: .milliseconds(100)) }
+            print("HỎNG:", what, store.message ?? "")
+        }
+        guard let song = try await store.client?.library(.track).first(where: { $0.favorite == nil }),
+              let list = store.playlists.first(where: { $0.isMyPlaylist && !$0.isKeptByServer }) else { return print("HỎNG: thiếu bài hoặc playlist từ file") }
+        store.go(.library(.track))
+        store.dialog = .erase(song)
+        try await shot(window, folder, "40-hoi-xoa-bai")
+        store.dialog = nil
+        store.erase(song)
+        try await check("xoá bài") { store.isErased(song) && store.message?.hasPrefix("Đã xoá") == true }
+        try await shot(window, folder, "41-con-lai")
+        erased = true
+        try await shot(window, folder, "42-da-xoa")
+        store.restore(song)
+        try await check("khôi phục bài") { !store.isErased(song) && store.message?.hasPrefix("Đã khôi phục") == true }
+        try await shot(window, folder, "43-da-xoa-trong")
+        erased = false
+        store.go(.collection(list))
+        store.dialog = .delete(list)
+        try await shot(window, folder, "44-hoi-xoa-playlist")
+        store.dialog = nil
+        store.delete(list)
+        try await check("xoá playlist từ file") { !store.playlists.contains { $0.uri == list.uri } && store.route != .collection(list) }
+        store.go(.library(.playlist))
+        try await Task.sleep(for: .seconds(1))
+        erased = true
+        try await shot(window, folder, "45-playlist-da-xoa")
+        store.restore(list)
+        try await check("khôi phục playlist") { store.playlists.contains { $0.uri == list.uri } }
+        erased = false
     }
 
     /// NHIP_STYLE=1: menu lọc, gắn thể loại, bài cùng style, lưu radio. Tạo rồi tự xoá dữ liệu thử.

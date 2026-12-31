@@ -6,6 +6,7 @@ enum Dialog {
     case create(adding: [MediaItem])
     case rename(MediaItem)
     case delete(MediaItem)
+    case erase(MediaItem)
     case saveQueue
     case clearQueue
     case update(Release)
@@ -49,10 +50,34 @@ extension Store {
 
     func delete(_ playlist: MediaItem) {
         perform { [weak self] in
-            try await $0.removeFromLibrary(playlist)
+            if $0.canErase { try await $0.erase(playlist) } else { try await $0.removeFromLibrary(playlist) }
+            self?.setErased(playlist, true)
             self?.forget(playlist)
             self?.reloadPlaylists()
-            self?.show(playlist.isMyPlaylist ? "Đã xoá \(playlist.name)." : "Đã bỏ \(playlist.title) khỏi thư viện.")
+            self?.show("Đã xoá \(playlist.title).")
+        }
+    }
+
+    /// Xoá một bài khỏi thư viện và mọi playlist sửa được.
+    func erase(_ track: MediaItem) {
+        show("Đang xoá \(track.title)…", seconds: 60)
+        perform { [weak self] client in
+            try await client.erase(track)
+            self?.setErased(track, true)
+            var failed: [String] = []
+            for playlist in self?.myPlaylists ?? [] {
+                do { if try await client.drop(track, fromPlaylist: playlist) { self?.playlistChanged(playlist) } } catch { failed.append(playlist.name) }
+            }
+            self?.show(failed.isEmpty ? "Đã xoá \(track.title)." : "Đã xoá \(track.title), nhưng chưa bỏ được khỏi \(failed.joined(separator: ", ")).")
+        }
+    }
+
+    func restore(_ item: MediaItem) {
+        perform { [weak self] in
+            try await $0.restore(item)
+            self?.setErased(item, false)
+            if item.kind == .playlist { self?.reloadPlaylists() }
+            self?.show("Đã khôi phục \(item.title).")
         }
     }
 
@@ -186,7 +211,7 @@ private struct DialogPanel: View {
     private var needsName: Bool {
         switch dialog {
         case .create, .rename, .saveQueue: true
-        case .delete, .clearQueue, .update, .tag: false
+        case .delete, .erase, .clearQueue, .update, .tag: false
         }
     }
 
@@ -231,6 +256,7 @@ private struct DialogPanel: View {
         case .rename(let playlist): store.rename(playlist, to: clean)
         case .saveQueue: store.saveQueue(as: clean)
         case .delete(let playlist): store.delete(playlist)
+        case .erase(let track): store.erase(track)
         case .clearQueue: store.clearQueue()
         case .update(let release): store.install(release)
         case .tag: break
@@ -241,7 +267,7 @@ private struct DialogPanel: View {
         switch dialog {
         case .create: "Playlist mới"
         case .rename: "Đổi tên playlist"
-        case .delete(let playlist): playlist.isMyPlaylist ? "Xoá “\(playlist.name)”?" : "Bỏ “\(playlist.title)” khỏi thư viện?"
+        case .delete(let item), .erase(let item): "Xoá “\(item.title)”?"
         case .saveQueue: "Lưu hàng đợi thành playlist"
         case .clearQueue: "Xoá hàng đợi?"
         case .update(let release): "Cập nhật lên HA Music \(release.version)?"
@@ -255,7 +281,10 @@ private struct DialogPanel: View {
             items.count == 1 ? "“\(items[0].name)” sẽ được thêm vào." : "\(items.count) mục đã chọn sẽ được thêm vào."
         case .delete(let playlist) where playlist.isSavedRadio: "Radio biến mất khỏi mục Radio trên mọi thiết bị. Các bài hát vẫn còn."
         case .delete(let playlist):
-            playlist.isMyPlaylist ? "Playlist bị xoá hẳn trên server, không hoàn tác được. Các bài hát vẫn còn." : "Playlist gốc trên dịch vụ nhạc không bị xoá."
+            playlist.isKeptByServer ? "Playlist bị xoá hẳn trên server, không hoàn tác được. Các bài hát vẫn còn."
+                : "Playlist biến mất khỏi app và không quay lại khi server quét. Bản gốc ở nguồn nhạc vẫn còn; lấy lại trong menu lọc của trang Playlist, mục Đã xoá."
+        case .erase:
+            "Bài biến mất khỏi thư viện, các playlist của bạn và radio, không quay lại khi server quét. File gốc ở nguồn nhạc vẫn còn; lấy lại trong menu lọc của trang Bài hát, mục Đã xoá."
         case .clearQueue: "Nhạc đang phát sẽ dừng."
         case .update(let release):
             // chỉ lấy phần thay đổi, bỏ hướng dẫn cài lần đầu ở dưới
@@ -270,7 +299,7 @@ private struct DialogPanel: View {
         case .create: "Tạo"
         case .rename: "Đổi tên"
         case .saveQueue: "Lưu"
-        case .delete(let playlist): playlist.isMyPlaylist ? "Xoá" : "Bỏ khỏi thư viện"
+        case .delete, .erase: "Xoá"
         case .clearQueue: "Xoá hàng đợi"
         case .update: "Cập nhật"
         case .tag: ""
@@ -323,14 +352,15 @@ extension Store {
             if position < count { list.append(.action("Chuyển xuống", "arrow.down") { self.move(item, to: position + 1, in: playlist) }) }
             list.append(.action("Bỏ khỏi playlist này", "minus.circle", destructive: true) { self.remove([item], from: playlist) })
         }
-        if item.kind == .playlist, item.provider == "library", item.origin != .system {
+        if isErased(item) {
+            list += [.divider, .action("Khôi phục", "arrow.uturn.backward") { self.restore(item) }]
+        } else if item.kind == .playlist, item.provider == "library", item.origin != .system {
             list.append(.divider)
-            if item.isMyPlaylist {
-                list.append(.action("Đổi tên…", "pencil") { self.dialog = .rename(item) })
-                list.append(.action("Xoá playlist…", "trash", destructive: true) { self.dialog = .delete(item) })
-            } else {
-                list.append(.action("Bỏ khỏi thư viện…", "trash", destructive: true) { self.dialog = .delete(item) })
-            }
+            if item.isMyPlaylist { list.append(.action("Đổi tên…", "pencil") { self.dialog = .rename(item) }) }
+            list.append(.action(item.isSavedRadio ? "Xoá radio…" : "Xoá playlist…", "trash", destructive: true) { self.dialog = .delete(item) })
+        } else if canErase, item.kind == .track, item.provider == "library" || playlist != nil {
+            if playlist == nil { list.append(.divider) }
+            list.append(.action("Xoá bài hát…", "trash", destructive: true) { self.dialog = .erase(item) })
         }
         return list
     }
@@ -382,6 +412,9 @@ extension Store {
         list.append(.submenu("Thêm vào playlist", "music.note.list", addMenu([media])))
         if media.kind == .track { list.append(.action("Gắn thể loại…", "tag") { self.dialog = .tag([media]) }) }
         list.append(.action(isLiked(media) ? "Bỏ thích" : "Thích", isLiked(media) ? "heart.slash" : "heart") { self.toggleLike(media) })
+        if canErase, media.kind == .track, media.provider == "library", !isErased(media) {
+            list += [.divider, .action("Xoá bài hát…", "trash", destructive: true) { self.dialog = .erase(media) }]
+        }
         return list
     }
 }

@@ -265,6 +265,38 @@ private let env = ProcessInfo.processInfo.environment
         try await client.removeFromLibrary(genre)
     }
 
+    /// Bài và playlist đã xoá phải ở yên trong mục Đã xoá sau khi server quét lại, và khôi phục được.
+    @Test func erasedStaysErasedAfterSync() async throws {
+        let client = try await connect()
+        defer { client.close() }
+        let all = try await client.library(.track)
+        let song = try #require(all.first { $0.favorite == nil && !$0.aliases.contains { $0.hasPrefix("test") } })
+        let list = try await client.createPlaylist("Xoá thử \(UUID().uuidString.prefix(4))")
+        #expect(list.isKeptByServer)
+        try await client.add([song.uri] + all.filter { !$0.isSame(as: song) }.prefix(2).map(\.uri), toPlaylist: list)
+        let fromFile = try await client.library(.playlist).first { $0.origin == .mine && !$0.isKeptByServer }
+
+        try await client.erase(song)
+        if let fromFile { try await client.erase(fromFile) }
+        #expect(try await client.drop(song, fromPlaylist: list))
+        #expect(try await !client.drop(song, fromPlaylist: list))
+        #expect(try await client.tracks(in: list).count == 2)
+        try await client.erase(list)
+
+        try await client.run("music/sync")
+        try await Task.sleep(for: .seconds(10))
+        #expect(try await client.library(.track, favorite: false).contains { $0.isSame(as: song) && $0.favorite == false })
+        #expect(try await client.item(uri: song.uri).favorite == false)
+        let playlists = try await client.library(.playlist)
+        #expect(!playlists.contains { $0.uri == list.uri || $0.name == list.name })
+        if let fromFile { #expect(playlists.first { $0.isSame(as: fromFile) }?.favorite == false) }
+
+        try await client.restore(song)
+        if let fromFile { try await client.restore(fromFile) }
+        #expect(try await client.item(uri: song.uri).favorite == nil)
+        #expect(try await client.library(.playlist, favorite: false).isEmpty)
+    }
+
     @Test func librarySorting() async throws {
         let client = try await connect()
         defer { client.close() }

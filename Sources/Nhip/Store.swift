@@ -31,6 +31,8 @@ final class Store {
     var tagEdits = 0
     /// Trạng thái thích mới hơn dữ liệu đã tải, theo uri.
     private(set) var likes: [String: Bool] = [:]
+    /// Trạng thái đã xoá mới hơn dữ liệu đã tải, theo uri.
+    private var erased: [String: Bool] = [:]
 
     var route = Route.favorites(.track)
     private(set) var history: [Route] = []
@@ -92,7 +94,15 @@ final class Store {
 
     func isLiked(_ item: MediaItem) -> Bool { likeOverride(item) ?? item.favorite ?? false }
     func likeOverride(_ item: MediaItem) -> Bool? { likes.isEmpty ? nil : item.aliases.lazy.compactMap { self.likes[$0] }.first }
-    private func setLike(_ item: MediaItem, _ on: Bool) { for alias in item.aliases { likes[alias] = on } }
+    private func setLike(_ item: MediaItem, _ on: Bool) { for alias in item.aliases { likes[alias] = on; if on { erased[alias] = false } } }
+
+    var canErase: Bool { client?.canErase ?? false }
+    /// Mục đã xoá trong app nhưng còn ở nguồn nhạc; server lưu nó là "không thích".
+    func isErased(_ item: MediaItem) -> Bool {
+        guard canErase else { return false }
+        return (erased.isEmpty ? nil : item.aliases.lazy.compactMap { self.erased[$0] }.first) ?? (item.favorite == false)
+    }
+    func setErased(_ item: MediaItem, _ on: Bool) { for alias in item.aliases { erased[alias] = on; likes[alias] = false } }
 
     // MARK: Kết nối
 
@@ -133,7 +143,7 @@ final class Store {
         client?.close()
         client = nil
         if let address { Credentials.remove(for: address.base.absoluteString) }
-        players = []; queues = [:]; queueItems = []; playlists = []; genres = []; likes = [:]; history = []
+        players = []; queues = [:]; queueItems = []; playlists = []; genres = []; likes = [:]; erased = [:]; history = []
         palette = nil; showNowPlaying = false; showQueue = false; dialog = nil
         ArtworkLoader.shared.clear()
         phase = .signedOut
@@ -187,13 +197,13 @@ final class Store {
         async let playlists = client.library(.playlist)
         self.players = Self.sorted(try await players)
         self.queues = Dictionary(try await queues.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-        self.playlists = try await playlists
+        likes = [:]; erased = [:]
+        self.playlists = try await playlists.filter { !isErased($0) }
         client.onClose = { [weak self] _ in
             guard let self, self.client === client else { return }
             self.client = nil
             self.scheduleRetry()
         }
-        likes = [:]
         reloadGenres()
         delay = 1
         choosePlayer()
@@ -260,10 +270,16 @@ final class Store {
         case "queue_items_updated":
             if showQueue, event.objectId == queue?.id { reloadQueue() }
         case "favorite_updated":
-            guard let update = event.decode(FavoriteUpdate.self), likes[update.uri] != (update.favorite == true) else { return }
+            guard let update = event.decode(FavoriteUpdate.self),
+                  likes[update.uri] != (update.favorite == true) || erased[update.uri] != (update.favorite == false) else { return }
             likes[update.uri] = update.favorite == true
+            erased[update.uri] = update.favorite == false
+            if update.uri.contains("://playlist/") { reloadPlaylists() }
             // thay đổi đến từ app khác: tra các mã còn lại để playlist cũng đổi theo
-            Task { if let item = try? await client?.item(uri: update.uri) { setLike(item, update.favorite == true) } }
+            Task {
+                guard let item = try? await client?.item(uri: update.uri) else { return }
+                if update.favorite == false { setErased(item, true) } else { setErased(item, false); setLike(item, update.favorite == true) }
+            }
         case "media_item_added", "media_item_updated", "media_item_deleted":
             if event.objectId?.contains("://playlist/") == true { reloadPlaylists() }
         default: break
@@ -298,7 +314,8 @@ final class Store {
         playlistLoad?.cancel()
         playlistLoad = Task {
             try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, let list = try? await client?.library(.playlist), !Task.isCancelled else { return }
+            guard !Task.isCancelled, let all = try? await client?.library(.playlist), !Task.isCancelled else { return }
+            let list = all.filter { !isErased($0) }
             playlists = list
             // trang đang mở giữ bản cũ của playlist, thay bằng bản có tên và ảnh mới
             func fresh(_ route: Route) -> Route {

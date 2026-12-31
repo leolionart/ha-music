@@ -63,6 +63,7 @@ struct LibraryPage: View {
     @State private var pager = Pager()
     @State private var radios: [MediaItem] = []
     @State private var filter: LibraryFilter
+    @State private var erased = false
 
     init(kind: MediaKind, favorite: Bool) {
         self.kind = kind
@@ -70,7 +71,7 @@ struct LibraryPage: View {
         _filter = State(initialValue: .saved(kind))
     }
 
-    private struct Key: Equatable { let filter: LibraryFilter; let tags: Int; let ready: Bool; let playlists: [String] }
+    private struct Key: Equatable { let filter: LibraryFilter; var erased = false; let tags: Int; let ready: Bool; let playlists: [String] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -81,10 +82,10 @@ struct LibraryPage: View {
             }
         }
         .overlay { ListStatus(pager: pager, empty: emptyText, isEmpty: shown.isEmpty) }
-        .task(id: Key(filter: filter, tags: filter.genre == nil ? 0 : store.tagEdits, ready: store.phase == .ready, playlists: kind == .playlist || kind == .radio ? store.playlists.map { $0.uri + $0.name } : [])) {
+        .task(id: Key(filter: filter, erased: erased, tags: filter.genre == nil ? 0 : store.tagEdits, ready: store.phase == .ready, playlists: kind == .playlist || kind == .radio ? store.playlists.map { $0.uri + $0.name } : [])) {
             guard let client = store.client else { return }
-            let (kind, favorite, filter) = (kind, favorite, filter)
-            await pager.reset { try await client.library(kind, favorite: favorite ? true : nil, filter: filter, offset: $0) }
+            let (kind, favorite, filter) = (kind, erased ? false : favorite ? true : nil, filter)
+            await pager.reset { try await client.library(kind, favorite: favorite, filter: filter, offset: $0) }
         }
         .task(id: Key(filter: filter, tags: 0, ready: store.phase == .ready, playlists: kind == .radio ? store.playlists.map(\.uri) : [])) {
             guard kind == .radio, let client = store.client else { return }
@@ -93,10 +94,13 @@ struct LibraryPage: View {
             if let list, !Task.isCancelled { radios = list.filter(\.isSavedRadio) }
         }
         .onChange(of: filter) { filter.save(kind) }
+        #if DEBUG
+        .onChange(of: Preview.erased) { erased = Preview.erased }
+        #endif
     }
 
     private var filterBar: some View {
-        FilterButton(kind: kind, filter: $filter).padding(.horizontal, 8).padding(.vertical, 8)
+        FilterButton(kind: kind, filter: $filter, erased: !favorite && store.canErase && (kind == .track || kind == .playlist) ? $erased : nil).padding(.horizontal, 8).padding(.vertical, 8)
     }
 
     /// Đủ chỗ thì các thẻ của Yêu thích nằm cùng hàng với ô lọc, chật thì xuống hàng.
@@ -124,11 +128,12 @@ struct LibraryPage: View {
 
     /// Bỏ thích ở đây thì bài biến mất ngay, không cần tải lại.
     private var shown: [MediaItem] {
-        let all = kind == .radio ? radios + pager.items : kind == .playlist ? pager.items.filter { !$0.isSavedRadio } : pager.items
+        let all = (kind == .radio ? radios + pager.items : kind == .playlist ? pager.items.filter { !$0.isSavedRadio } : pager.items).filter { store.isErased($0) == erased }
         return favorite ? all.filter { store.likeOverride($0) != false } : all
     }
 
     private var emptyText: String {
+        if erased { return "Chưa xoá mục nào." }
         if filter.genre != nil || filter.playedOnly { return "Không có mục nào khớp bộ lọc." }
         if kind == .radio, !favorite { return "Chưa có radio nào.\nBấm Radio mới để chọn thể loại, hoặc bấm chuột phải vào một bài rồi chọn Lưu radio." }
         return favorite ? "Bấm hình trái tim cạnh một mục để thêm vào đây." : "Thư viện chưa có \(kind.label.lowercased())."
@@ -159,7 +164,8 @@ struct CollectionPage: View {
     private struct Key: Equatable { let ready: Bool; let edits: Int }
 
     var body: some View {
-        TrackList(tracks: pager.items, container: item, header: AnyView(hero), picked: editing ? $picked : nil) { await pager.more() }
+        // playlist và album giữ đủ bài, vì server phát nguyên danh sách
+        TrackList(tracks: item.kind == .artist ? pager.items.filter { !store.isErased($0) } : pager.items, container: item, header: AnyView(hero), picked: editing ? $picked : nil) { await pager.more() }
             .overlay { ListStatus(pager: pager, empty: item.isMyPlaylist ? "Chưa có bài nào. Bấm chuột phải vào một bài để thêm vào đây." : "Chưa có bài nào.", isEmpty: pager.items.isEmpty) }
             .overlay(alignment: .bottom) { if editing { editBar.padding(.bottom, 10).transition(.move(edge: .bottom).combined(with: .opacity)) } }
             .animation(.smooth(duration: 0.25), value: editing)
@@ -240,7 +246,7 @@ struct SimilarPage: View {
     @State private var pager = Pager()
 
     var body: some View {
-        TrackList(tracks: pager.items, container: nil, header: AnyView(header)) {}
+        TrackList(tracks: pager.items.filter { !store.isErased($0) }, container: nil, header: AnyView(header)) {}
             .overlay { ListStatus(pager: pager, empty: "Chưa biết style của bài này.\nGắn thể loại để app tìm bài cùng thể loại trong thư viện.", isEmpty: pager.items.isEmpty) }
             .task(id: [store.phase == .ready ? 1 : 0, store.tagEdits]) {
                 guard let client = store.client else { return }
@@ -312,7 +318,8 @@ struct SearchPage: View {
         }
     }
 
-    @ViewBuilder private func section(_ title: String, _ items: [MediaItem]) -> some View {
+    @ViewBuilder private func section(_ title: String, _ all: [MediaItem]) -> some View {
+        let items = all.filter { !store.isErased($0) }
         if !items.isEmpty {
             // không dùng Section: tiêu đề dính của List kéo theo một vạch kẻ dưới header
             Text(title).font(.title3.bold()).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4).plainRow()

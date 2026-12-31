@@ -62,6 +62,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Loại playlist** (`MediaItem.origin`): nguồn `builtin` và `is_editable = false` là playlist mặc định; `is_editable = true` là của người dùng. Không đoán theo tên.
 - **Sửa playlist** chạy nền trên server, có khi chờ vài giây: dùng `Client.runTask` để đợi xong và bắt lỗi. Vị trí bài tính từ 1; luôn gửi kèm `uri` để server từ chối khi danh sách trên màn hình đã cũ.
 - **Đổi tên playlist** phải gửi lại nguyên bản ghi với `overwrite`, thiếu trường nào là mất trường đó.
+- **Xoá** (`Client.erase`): `music/library/remove_item` chỉ xoá bản ghi, lần quét sau thêm lại từ file hay dịch vụ nhạc. Chỉ playlist `builtin` và radio đã lưu mới dùng lệnh đó; còn lại đánh dấu `favorite = false` và ẩn bằng `Store.isErased`. Đừng gọi `remove_item` trên mục đã đánh dấu: dấu sẽ mất theo. Server cũ trả `false` cho mọi mục chưa thích, nên phải qua `canErase`.
 - **Radio** là phát `radio_playlist://playlist/<uri gốc>`; `replace_next` giữ nguyên bài đang nghe. Bài mà nguồn không có gợi ý thì server chèn bài ngẫu nhiên, nên luôn lấy gốc qua `Client.radioSeed`: bài đó, hoặc thể loại hẹp nhất của nó.
 - **Radio đã lưu** là playlist có nguồn `radio_playlist` (`isSavedRadio`), server đặt tên thêm " Endless Mix". App chỉ hiện nó ở mục Radio.
 - **Thể loại** gắn bằng `music/genres/add_media_mapping` (nhãn tay, quét lại không mất), cần mã thư viện của bài. Gỡ phải dùng `exclude_genre_from_media_item`, nếu không nhãn của nguồn nhạc sẽ quay lại.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Xoá bài hát: bấm chuột phải, chọn "Xoá bài hát…". Bài biến mất khỏi thư viện, các playlist của bạn và radio.
+- Bài và playlist đã xoá không quay lại sau khi Music Assistant quét thư viện.
+- Menu lọc của trang Bài hát và Playlist có mục "Đã xoá" để xem và khôi phục.
+
 ## 0.4.1
 
 - Sửa lỗi cập nhật xong nhưng app không tự đóng và mở lại.

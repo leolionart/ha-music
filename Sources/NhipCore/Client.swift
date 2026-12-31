@@ -265,6 +265,34 @@ public final class Client {
         try await run("music/library/remove_item", ["media_type": item.mediaType, "library_item_id": item.itemId])
     }
 
+    /// Server cũ trả `favorite = false` cho mọi mục chưa thích, nên chỉ tin dấu "không thích" từ bản đã thử.
+    public var canErase: Bool { schema >= 133 }
+
+    /// Xoá sao cho quét lại thư viện không đưa về. `music/library/remove_item` chỉ xoá bản ghi của server, còn file hay
+    /// bài trên dịch vụ nhạc vẫn đó, nên những mục ấy được đánh dấu "không thích": dấu này còn nguyên sau khi quét,
+    /// và server cũng không chọn bài đó cho radio.
+    public func erase(_ item: MediaItem) async throws {
+        if item.isKeptByServer { return try await removeFromLibrary(item) }
+        try await run("music/favorites/set_item", ["item": item.uri, "favorite": false])
+    }
+
+    public func restore(_ item: MediaItem) async throws {
+        try await run("music/favorites/set_item", ["item": item.uri, "favorite": NSNull()])
+    }
+
+    /// Bỏ mọi lần xuất hiện của một bài trong playlist; trả về false nếu playlist không có bài đó.
+    public func drop(_ track: MediaItem, fromPlaylist playlist: MediaItem) async throws -> Bool {
+        var found: [MediaItem] = [], offset = 0
+        while true {
+            let page = try await tracks(in: playlist, offset: offset)
+            found += page.filter(track.isSame)
+            offset += page.count
+            if page.count < Self.pageSize { break }
+        }
+        try await remove(found, fromPlaylist: playlist)
+        return !found.isEmpty
+    }
+
     private struct ServerTask: Decodable, Sendable { let id: String?; let status: String?; let last_error: String? }
 
     /// Sửa playlist chạy nền trên server: chờ xong mới báo, để lỗi không bị nuốt mất.
