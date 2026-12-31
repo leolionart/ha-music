@@ -192,7 +192,7 @@ public final class Client {
         return try await list("music/\(kind.path)/library_items", args, of: MediaItem.self)
     }
 
-    private struct Source: Decodable, Sendable { let instance_id: String; let type: String?; let is_streaming_provider: Bool? }
+    private struct Source: Decodable, Sendable { let instance_id: String; let domain: String?; let available: Bool?; let type: String?; let is_streaming_provider: Bool? }
 
     /// Bảo server tìm bài mới; xong thì server bắn `music_sync_completed`. Tự server chỉ quét file 12 giờ một lần.
     /// `localOnly` bỏ qua dịch vụ trực tuyến, và chỉ xin một loại vì nguồn file luôn quét hết trong một lượt.
@@ -223,6 +223,24 @@ public final class Client {
         try await get("music/search", [
             "search_query": query, "media_types": MediaKind.allCases.map(\.rawValue), "limit": 25,
         ], as: SearchResults.self)
+    }
+
+    /// Chỉ tìm bài hát trên một dịch vụ; trả về nil nếu server chưa nối dịch vụ đó.
+    /// Tìm chung thì server chỉ lấy vài bài đầu của YouTube Music, và bỏ qua hẳn khi thư viện đã có bài trùng tên.
+    public func searchTracks(_ query: String, on domain: String = "ytmusic") async throws -> [MediaItem]? {
+        guard try await list("providers", of: Source.self).contains(where: { $0.domain == domain && $0.available != false }) else { return nil }
+        return try await get("music/search", [
+            "search_query": query, "media_types": ["track"], "limit": 25, "providers": [domain],
+        ], as: SearchResults.self).tracks
+    }
+
+    /// Trang kết quả của YouTube, để mở bằng trình duyệt.
+    public nonisolated static func youTubePage(_ query: String) -> URL {
+        var page = URLComponents(string: "https://www.youtube.com/results")!
+        page.queryItems = [URLQueryItem(name: "search_query", value: query)]
+        // URLComponents giữ nguyên dấu cộng, còn YouTube đọc nó là dấu cách
+        page.percentEncodedQuery = page.percentEncodedQuery?.replacing("+", with: "%2B")
+        return page.url!
     }
 
     public func item(uri: String) async throws -> MediaItem {

@@ -18,6 +18,7 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 - Mini player nổi trên mọi cửa sổ: bấm nút ở góc trên bên phải
 - Thích / bỏ thích bài hát, album, nghệ sĩ, playlist, radio ở mọi nơi
 - Thư viện, tìm kiếm, mở nghệ sĩ và album của bài
+- Bài không có trong thư viện thì tự tìm tiếp trên YouTube Music (cần nối trong Music Assistant, tài khoản Premium), hoặc mở kết quả trên youtube.com
 - Quản lý playlist: tạo, đổi tên, xoá, thêm bài hoặc cả album; chọn nhiều bài để bỏ hoặc chép sang playlist khác, kéo để sắp xếp
 - Xoá bài hát và playlist không muốn nghe, quét lại thư viện không quay về; khôi phục được
 - Phím media trên bàn phím, tai nghe và Control Center điều khiển được cả khi đang ở app khác

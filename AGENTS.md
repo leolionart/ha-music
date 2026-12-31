@@ -55,6 +55,8 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Giao diện tự vẽ:** không dùng menu, hộp thoại, Picker, Slider, sidebar hay toolbar mặc định của macOS. Dùng `Controls.swift`: `.pill`, `Segments`, `LevelSlider`, `inputBox()`, `MenuButton`, `rightClickMenu`; hộp thoại qua `Store.dialog`. Ngoại lệ: thanh menu của hệ thống, ba nút cửa sổ, popover menu bar.
 - **Menu** cần `MenuHost` ở gốc mỗi cửa sổ. `onKeys` nhận phím trước mọi nơi khác nên chỉ gắn vào thứ đang mở.
 - **Ô nhập trong `List`** bị macOS tự bật nền trắng khi bấm vào; `MainWindow.makeFirstResponder` tắt nền đó.
+- **`music/search` chung** chỉ lấy vài bài của YouTube Music và bỏ qua nó khi thư viện có bài trùng tên. Muốn đủ thì gửi riêng `media_types: ["track"]` và `providers: ["ytmusic"]` (`Client.searchTracks`).
+- **Nhiều `ForEach` trong một `List`** phải có mã dòng khác nhau giữa các nhóm, trùng thì dòng cũ bị giữ lại.
 - **Phát một bài trong danh sách** phải gửi kèm `start_item`. Khi đang trộn bài, server xáo cả danh sách nên thiếu nó sẽ phát bài khác.
 - **Header** (`RootView.Header`) nằm trong vùng tiêu đề cửa sổ. `NSToolbar` rỗng chỉ để ba nút cửa sổ ngang hàng với nó. Nội dung tan dần bằng mask, không có nền hay vạch kẻ. Không dùng `Section` trong `List` kiểu plain vì nó tự vẽ vạch.
 - **`Backdrop`** ở cửa sổ chính phải là lớp dưới trong `ZStack`; đặt bằng `.background` thì mất màu bìa.

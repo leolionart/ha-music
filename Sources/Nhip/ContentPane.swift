@@ -308,12 +308,22 @@ struct SearchPage: View {
     @State private var results: SearchResults?
     @State private var searching = false
     @State private var error: String?
+    @State private var tube = Tube.idle
+
+    /// Kết quả tìm riêng trên YouTube Music: tự tìm khi thư viện không có bài nào, còn lại chờ bấm nút.
+    private enum Tube { case idle, loading, found([MediaItem]), missing, failed(String) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let results, !results.isEmpty {
+            if let results {
                 List {
-                    section("Bài hát", results.tracks)
+                    youTube
+                    section("Bài hát", results.tracks.filter { !isInTube($0) }) {
+                        if case .idle = tube {
+                            Button("Tìm trên YouTube", systemImage: "play.rectangle") { Task { await searchTube(store.query) } }
+                                .buttonStyle(.pill).help("Tìm thêm bài trên YouTube Music")
+                        }
+                    }
                     section("Nghệ sĩ", results.artists)
                     section("Album", results.albums)
                     section("Playlist", results.playlists)
@@ -328,11 +338,10 @@ struct SearchPage: View {
             if searching, results == nil { Spinner() }
             else if let error { Text(error).foregroundStyle(.secondary) }
             else if store.query.isEmpty { Text("Gõ vào ô tìm kiếm phía trên.").foregroundStyle(.secondary) }
-            else if results?.isEmpty == true { Text("Không có kết quả cho “\(store.query)”.").foregroundStyle(.secondary) }
         }
         .task(id: store.query) {
             let query = store.query.trimmingCharacters(in: .whitespaces)
-            guard query.count > 1, let client = store.client else { results = nil; error = nil; return }
+            guard query.count > 1, let client = store.client else { results = nil; error = nil; tube = .idle; return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             searching = true
@@ -341,21 +350,74 @@ struct SearchPage: View {
                 guard !Task.isCancelled else { return }
                 results = found
                 error = nil
+                tube = .idle
+                searching = false
+                if !found.tracks.contains(where: { $0.provider == "library" && !store.isErased($0) }) { await searchTube(query, auto: true) }
             } catch {
                 guard !Task.isCancelled else { return }
+                results = nil
                 self.error = error.localizedDescription
             }
             searching = false
         }
     }
 
-    @ViewBuilder private func section(_ title: String, _ all: [MediaItem]) -> some View {
+    /// Bài của YouTube Music lẫn trong kết quả chung thì chỉ hiện ở danh sách riêng.
+    private func isInTube(_ item: MediaItem) -> Bool {
+        guard item.provider != "library", case .found(let found) = tube else { return false }
+        return found.contains(where: item.isSame)
+    }
+
+    private func searchTube(_ text: String, auto: Bool = false) async {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        guard let client = store.client else { return }
+        tube = .loading
+        let answer: Tube
+        do { answer = try await client.searchTracks(query).map(Tube.found) ?? .missing }
+        catch { answer = .failed(error.localizedDescription) }
+        // đã gõ từ khoá khác trong lúc chờ
+        guard query == store.query.trimmingCharacters(in: .whitespaces) else { return }
+        // chưa nối YouTube mà dịch vụ khác đã có bài thì không nhắc
+        if auto, case .missing = answer, results?.tracks.isEmpty == false { tube = .idle } else { tube = answer }
+    }
+
+    @ViewBuilder private var youTube: some View {
+        let browser = Button("Mở youtube.com", systemImage: "arrow.up.right") {
+            NSWorkspace.shared.open(Client.youTubePage(store.query.trimmingCharacters(in: .whitespaces)))
+        }.buttonStyle(.pill).help("Mở kết quả trong trình duyệt")
+        switch tube {
+        case .idle: EmptyView()
+        case .loading: note("Đang tìm trên YouTube Music…") { Spinner() }
+        case .found(let items) where items.contains { !store.isErased($0) }: section("Trên YouTube Music", items) { browser }
+        case .found: note("YouTube Music cũng không có “\(store.query)”.") { browser }
+        case .missing: note("Music Assistant chưa nối YouTube Music.\nNối xong mới tìm và phát được tại đây; cần tài khoản Premium.") { browser }
+        case .failed(let reason): note("Không tìm được trên YouTube Music: \(reason)") { browser }
+        }
+    }
+
+    private func note(_ text: String, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                if results?.tracks.isEmpty == true { Text("Không có bài hát nào cho “\(store.query)”.").fontWeight(.semibold) }
+                Text(text).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            trailing()
+        }
+        .padding(.horizontal, 8).padding(.vertical, 14).plainRow()
+    }
+
+    private func section(_ title: String, _ all: [MediaItem]) -> some View { section(title, all) { EmptyView() } }
+
+    @ViewBuilder private func section(_ title: String, _ all: [MediaItem], @ViewBuilder trailing: () -> some View) -> some View {
         let items = all.filter { !store.isErased($0) }
         if !items.isEmpty {
             // không dùng Section: tiêu đề dính của List kéo theo một vạch kẻ dưới header
-            Text(title).font(.title3.bold()).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4).plainRow()
+            HStack { Text(title).font(.title3.bold()); Spacer(minLength: 0); trailing() }
+                .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4).plainRow()
             Group {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                // mã dòng phải khác nhau giữa các nhóm, trùng thì List giữ lại dòng cũ khi danh sách đổi
+                ForEach(items.enumerated().map { (id: "\(title)/\($0.offset)/\($0.element.uri)", item: $0.element) }, id: \.id) { _, item in
                     ItemRow(item: item, showsAlbum: false) {
                         if item.kind == .track || item.kind == .radio { store.play([item]) } else { store.go(.collection(item)) }
                     }
@@ -513,7 +575,7 @@ struct ItemRow: View {
             }
             LikeButton(item: item).opacity(hovering || store.isLiked(item) ? 1 : 0.3)
             if let duration = item.duration, duration > 0 {
-                Text(clock(duration)).monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
+                Text(clock(duration)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(width: 48, alignment: .trailing)
             }
         }
         .padding(.horizontal, 8)

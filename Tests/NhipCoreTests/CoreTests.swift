@@ -260,3 +260,8 @@ func installsPublishedRelease() async throws {
     try await Updater.install(release, over: old)
     #expect(Updater.info(old)?.version == release.version)
 }
+
+@Test func youTubePageKeepsTheQuery() {
+    #expect(Client.youTubePage("Sơn Tùng & a+b").absoluteString
+        == "https://www.youtube.com/results?search_query=S%C6%A1n%20T%C3%B9ng%20%26%20a%2Bb")
+}

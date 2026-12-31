@@ -35,6 +35,23 @@ enum Preview {
                 if env["NHIP_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
                 if env["NHIP_MEDIA"] != nil { try await media(store); exit(0) }
                 if env["NHIP_SCAN"] != nil { try await scan(store, window, folder); exit(0) }
+                if env["NHIP_TUBE"] != nil {
+                    for (index, query) in env["NHIP_TUBE"]!.split(separator: "|").enumerated() {
+                        store.query = String(query)
+                        store.go(.search)
+                        try await Task.sleep(for: .seconds(6))
+                        try await shot(window, folder, "60-youtube-\(index)")
+                        // thử nút "Tìm trên YouTube" ở góc phải tiêu đề đầu tiên
+                        let size = window.contentView!.bounds.size
+                        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] where query.hasPrefix("track") {
+                            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: size.width - 100, y: size.height - 90), modifierFlags: [],
+                                                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+                        }
+                        if query.hasPrefix("track") { try await Task.sleep(for: .seconds(4)); try await shot(window, folder, "61-da-bam-\(index)") }
+                    }
+                    exit(0)
+                }
                 if env["NHIP_ERASE"] != nil { try await erase(store, window, folder); exit(0) }
                 if env["NHIP_STYLE"] != nil { try await style(store, window, folder); exit(0) }
                 if env["NHIP_README"] != nil { return try await readme(store, window, folder) }

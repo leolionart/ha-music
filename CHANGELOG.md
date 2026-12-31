@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Tìm bài hát mà thư viện không có thì app tự tìm tiếp trên YouTube Music. Cần nối YouTube Music (tài khoản Premium) trong Music Assistant thì mới tìm và phát được trong app.
+- Thư viện đã có bài khớp thì vẫn có nút "Tìm trên YouTube" để lấy thêm kết quả.
+- Nút "Mở youtube.com" mở kết quả trong trình duyệt, dùng được cả khi Music Assistant chưa nối YouTube Music.
+- Sửa thời lượng bài dài trên một giờ bị xuống dòng.
+
 ## 0.6.0
 
 - Nút "Quét bài mới" trên trang Bài hát, Album, Nghệ sĩ, Playlist: tìm bài vừa tải ngay, báo có thêm bao nhiêu bài.

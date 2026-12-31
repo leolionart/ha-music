@@ -55,6 +55,16 @@ private let env = ProcessInfo.processInfo.environment
         try await client.setFavorite(track, true)
     }
 
+    @Test func searchOneService() async throws {
+        let client = try await connect()
+        defer { client.close() }
+        #expect(try await client.searchTracks("track", on: "khong-co") == nil)
+        // chỉ có khi server thử nối YouTube Music
+        guard let found = try await client.searchTracks("drill") else { return }
+        #expect(found.count > 5)
+        #expect(found.allSatisfy { $0.kind == .track && $0.aliases.contains { $0.hasPrefix("ytmusic") } })
+    }
+
     @Test func searchAndArtwork() async throws {
         let client = try await connect()
         defer { client.close() }
