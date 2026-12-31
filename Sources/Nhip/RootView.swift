@@ -215,6 +215,7 @@ struct Sidebar: View {
                     Color.black
                 }
             }
+            UpdateButton()
         }
         .background(.primary.opacity(0.035))
     }

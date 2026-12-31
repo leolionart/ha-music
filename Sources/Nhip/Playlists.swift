@@ -8,6 +8,7 @@ enum Dialog {
     case delete(MediaItem)
     case saveQueue
     case clearQueue
+    case update(Release)
 }
 
 extension MediaItem {
@@ -169,10 +170,11 @@ private struct DialogPanel: View {
     @FocusState private var typing: Bool
 
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isUpdate: Bool { if case .update = dialog { true } else { false } }
     private var needsName: Bool {
         switch dialog {
         case .create, .rename, .saveQueue: true
-        case .delete, .clearQueue: false
+        case .delete, .clearQueue, .update: false
         }
     }
 
@@ -183,9 +185,11 @@ private struct DialogPanel: View {
             if needsName { TextField("Tên playlist", text: $name).focused($typing).inputBox().onSubmit(confirm) }
             HStack(spacing: 10) {
                 Spacer()
-                Button("Huỷ") { store.dialog = nil }.buttonStyle(.pill)
+                Button(isUpdate ? "Để sau" : "Huỷ") { store.dialog = nil }.buttonStyle(.pill)
                 if needsName {
                     Button(action, action: confirm).buttonStyle(.pillProminent).disabled(clean.isEmpty)
+                } else if case .update = dialog {
+                    Button(action, action: confirm).buttonStyle(.pillProminent)
                 } else {
                     Button(action, role: .destructive, action: confirm).buttonStyle(.pill)
                 }
@@ -216,6 +220,7 @@ private struct DialogPanel: View {
         case .saveQueue: store.saveQueue(as: clean)
         case .delete(let playlist): store.delete(playlist)
         case .clearQueue: store.clearQueue()
+        case .update(let release): store.install(release)
         }
     }
 
@@ -226,6 +231,7 @@ private struct DialogPanel: View {
         case .delete(let playlist): playlist.isMyPlaylist ? "Xoá “\(playlist.name)”?" : "Bỏ “\(playlist.name)” khỏi thư viện?"
         case .saveQueue: "Lưu hàng đợi thành playlist"
         case .clearQueue: "Xoá hàng đợi?"
+        case .update(let release): "Cập nhật lên HA Music \(release.version)?"
         }
     }
 
@@ -236,6 +242,10 @@ private struct DialogPanel: View {
         case .delete(let playlist):
             playlist.isMyPlaylist ? "Playlist bị xoá hẳn trên server, không hoàn tác được. Các bài hát vẫn còn." : "Playlist gốc trên dịch vụ nhạc không bị xoá."
         case .clearQueue: "Nhạc đang phát sẽ dừng."
+        case .update(let release):
+            // chỉ lấy phần thay đổi, bỏ hướng dẫn cài lần đầu ở dưới
+            ("\n" + (release.notes.components(separatedBy: "\n## ").first ?? "")).replacing("\n- ", with: "\n• ")
+                .trimmingCharacters(in: .whitespacesAndNewlines) + "\n\nApp sẽ tự mở lại. Nhạc đang phát trên máy này bị ngắt vài giây."
         default: nil
         }
     }
@@ -247,6 +257,7 @@ private struct DialogPanel: View {
         case .saveQueue: "Lưu"
         case .delete(let playlist): playlist.isMyPlaylist ? "Xoá" : "Bỏ khỏi thư viện"
         case .clearQueue: "Xoá hàng đợi"
+        case .update: "Cập nhật"
         }
     }
 }

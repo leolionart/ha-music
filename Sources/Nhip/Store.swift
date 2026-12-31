@@ -38,6 +38,9 @@ final class Store {
     var focusSearch = 0
     var showNowPlaying = false
     var dialog: Dialog?
+    /// Bản mới hơn bản đang chạy.
+    var update: Release?
+    var updating = false
     /// Tăng sau mỗi lần app sửa nội dung một playlist, để trang đang mở tải lại.
     private(set) var playlistEdits: [String: Int] = [:]
     var palette: Palette?

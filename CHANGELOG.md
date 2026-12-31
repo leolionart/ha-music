@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Cập nhật ngay trong app: có bản mới thì hiện nút ở cuối thanh bên, bấm là tải, kiểm tra và tự mở lại.
+- Bản dựng sẵn (DMG, ZIP) trên GitHub Releases.
+
 ## 0.2.1
 
 - Sửa nút ẩn thanh bên bấm không ăn.

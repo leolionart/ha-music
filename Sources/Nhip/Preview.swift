@@ -348,6 +348,13 @@ enum Preview {
         let queue = try decode(["queue_id": "p", "state": "paused", "current_index": 0, "elapsed_time": 60, "current_item": items[0]], PlayQueue.self)
         store.loadSample(queue, player, try decode(items, [QueueItem].self))
         try await Task.sleep(for: .seconds(1))
+        if env["NHIP_UPDATE"] != nil {
+            store.update = Release(version: "9.9.9", notes: "- Thêm một tính năng mới.\n- Sửa một lỗi có phần mô tả dài hơn một dòng để xem chữ xuống hàng.\n\n## Cài đặt\nkhông được hiện", zip: folder, sha256: "")
+            try await shot(window, folder, "28-co-ban-moi")
+            store.dialog = .update(store.update!)
+            try await shot(window, folder, "29-cap-nhat")
+            exit(0)
+        }
         if env["NHIP_SIDEBAR"] != nil { try await sidebar(store, window, folder); exit(0) }
         if button?.window == nil { print("không có icon menu bar", button as Any) }
         if let button, let bar = button.window {

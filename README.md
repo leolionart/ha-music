@@ -52,7 +52,11 @@ HA Music không tự đoán thể loại. Gợi ý lấy từ nguồn nhạc c�
 
 ## Cài đặt
 
-Cần macOS 26 trở lên và Xcode hoặc Command Line Tools có SDK 26.
+Cần macOS 26 trở lên. Máy Apple Silicon thì tải DMG ở [Releases](https://github.com/leolionart/ha-music/releases/latest), kéo HA Music vào Applications. App chưa được Apple công chứng nên macOS chặn lần mở đầu: vào **System Settings → Privacy & Security**, chọn **Open Anyway**.
+
+Các bản sau cập nhật ngay trong app: app hỏi GitHub lúc mở và mỗi ngày một lần, có bản mới thì hiện nút ở cuối thanh bên. Muốn hỏi ngay thì vào menu **HA Music → Kiểm tra bản mới…**. Sau khi cập nhật, macOS có thể hỏi lại quyền đọc Keychain; chọn **Always Allow**.
+
+Tự build thì cần Xcode hoặc Command Line Tools có SDK 26:
 
 ```shell
 git clone https://github.com/leolionart/ha-music.git

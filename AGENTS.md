@@ -8,6 +8,7 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | Trạng thái app và mọi thao tác | `Sources/Nhip/Store.swift` |
 | Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/Nhip/Playlists.swift` |
 | Phát nhạc trên máy này (giao thức Sendspin) | `Sources/NhipCore/LocalPlayer.swift` |
+| Cập nhật trong app từ GitHub Releases | `Sources/NhipCore/Updater.swift`, `Sources/Nhip/Updates.swift` |
 | Thông số giao diện, đọc `theme.json` | `Sources/Nhip/Theme.swift` |
 | Quét LAN (Bonjour), đăng nhập Home Assistant qua trình duyệt | `Sources/NhipCore/Discovery.swift`, `SignIn.swift` |
 | Nút, thẻ, thanh trượt, menu tự vẽ | `Sources/Nhip/Controls.swift` |
@@ -24,9 +25,19 @@ swift build
 swift test
 swift scripts/make-icon.swift  # vẽ lại Resources/AppIcon.icns
 ./scripts/build-app.sh         # ra "build/HA Music.app"; --install chép vào /Applications
+./scripts/package.sh           # đóng gói bản vừa build thành DMG và ZIP trong build/dist
 ```
 
 Thử với server và chụp giao diện: xem `docs/testing.md`.
+
+## Phát hành
+
+**Push lên `main` là phát hành.** `.github/workflows/release.yml` chạy test, build, đóng gói; mọi lượt đều lưu DMG và ZIP trong Artifacts. Phiên bản chưa có trên GitHub thì tạo luôn Release `v<phiên bản>`, và app của người dùng sẽ mời cập nhật.
+
+- Thay đổi người dùng thấy được: tăng `version=` trong `scripts/build-app.sh` và thêm mục `## <phiên bản>` vào `CHANGELOG.md` trong cùng lượt push. Thiếu mục đó thì Action báo lỗi. Nội dung mục này hiện trong hộp thoại cập nhật.
+- Chỉ sửa tài liệu hay test thì giữ nguyên phiên bản, không có Release mới.
+- App cần file ZIP có `digest` SHA-256 do GitHub tính, đúng bundle ID, đúng phiên bản và chữ ký nguyên vẹn thì mới thay. Đừng đổi file của Release đã phát hành.
+- Bản build trên GitHub ký ad-hoc, nên mỗi bản mới macOS hỏi lại quyền Keychain.
 
 ## Điều phải biết
 

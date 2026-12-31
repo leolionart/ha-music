@@ -1,0 +1,58 @@
+name: Build macOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Đọc phiên bản
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version=//p' scripts/build-app.sh)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          published=true
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" --silent 2>/dev/null || published=false
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "HA Music $version, đã phát hành: $published" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Chạy test
+        run: swift test
+
+      - name: Build app
+        run: ./scripts/build-app.sh
+
+      - name: Đóng gói DMG và ZIP
+        run: ./scripts/package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HA-Music-${{ steps.version.outputs.version }}-${{ github.sha }}
+          path: build/dist/
+          retention-days: 14
+
+      # chỉ phát hành khi phiên bản mới, để không đổi file của bản người dùng đã tải
+      - name: Phát hành
+        if: steps.version.outputs.published == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./scripts/release-notes.sh "$VERSION" > notes.md
+          gh release create "v$VERSION" build/dist/* --target "$GITHUB_SHA" --title "HA Music $VERSION" --notes-file notes.md --latest

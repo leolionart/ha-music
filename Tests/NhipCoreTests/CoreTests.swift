@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import CryptoKit
 import Testing
 @testable import NhipCore
 
@@ -177,4 +179,79 @@ private func decode<T: Decodable>(_ json: String, as: T.Type = T.self) throws ->
     #expect(Player.cleanName("💻" + String(repeating: " (AirPlay)", count: 30)) == "💻 (AirPlay)")
     #expect(Player.cleanName("Phòng khách") == "Phòng khách")
     #expect(Player.cleanName(String(repeating: "a", count: 90)).count == 40)
+}
+
+// MARK: Cập nhật
+
+/// App giả đủ để ký và cài: id, phiên bản và một file chạy.
+private func fakeApp(_ folder: URL, version: String, id: String = "studio.naai.update-test") throws -> URL {
+    let app = folder.appending(path: "Thử 'nháy' \(version)/App.app")
+    try FileManager.default.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+    let plist = ["CFBundleIdentifier": id, "CFBundleShortVersionString": version, "CFBundleExecutable": "run", "CFBundlePackageType": "APPL"]
+    try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: app.appending(path: "Contents/Info.plist"))
+    let run = app.appending(path: "Contents/MacOS/run")
+    try Data("#!/bin/sh\n".utf8).write(to: run)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: run.path)
+    try tool("/usr/bin/codesign", "--force", "--sign", "-", app.path)
+    return app
+}
+
+private func tool(_ path: String, _ arguments: String...) throws {
+    let process = Process()
+    process.executableURL = URL(filePath: path)
+    process.arguments = arguments
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
+}
+
+private func packed(_ app: URL, version: String) throws -> (URL, Release) {
+    let zip = app.deletingLastPathComponent().appending(path: "app.zip")
+    try tool("/usr/bin/ditto", "-c", "-k", "--keepParent", app.path, zip.path)
+    let hash = SHA256.hash(data: try Data(contentsOf: zip)).map { String(format: "%02x", $0) }.joined()
+    return (zip, Release(version: version, notes: "", zip: zip, sha256: hash))
+}
+
+@Test func updateReplacesOnlyWithGenuineBuild() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "nhip-update-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let old = try fakeApp(folder, version: "1.0.0")
+    func version() -> String? { Updater.info(old)?.version }
+
+    let (zip, release) = try packed(fakeApp(folder, version: "1.0.1"), version: "1.0.1")
+    let wrongHash = Release(version: "1.0.1", notes: "", zip: zip, sha256: String(repeating: "0", count: 64))
+    #expect(throws: UpdateError.self) { try Updater.install(zip: zip, wrongHash, over: old) }
+
+    let (otherZip, other) = try packed(fakeApp(folder, version: "1.0.2", id: "khac"), version: "1.0.2")
+    #expect(throws: UpdateError.self) { try Updater.install(zip: otherZip, other, over: old) }
+
+    let broken = try fakeApp(folder, version: "1.0.3")
+    try Data("#!/bin/sh\necho sửa sau khi ký\n".utf8).write(to: broken.appending(path: "Contents/MacOS/run"))
+    let (brokenZip, brokenRelease) = try packed(broken, version: "1.0.3")
+    #expect(throws: UpdateError.self) { try Updater.install(zip: brokenZip, brokenRelease, over: old) }
+    #expect(version() == "1.0.0")
+
+    try Updater.install(zip: zip, release, over: old)
+    #expect(version() == "1.0.1")
+}
+
+@Test func releaseNeedsZipWithDigest() throws {
+    func json(_ asset: String) -> Data { Data(#"{"tag_name":"v1.10.0","body":"- Mới","assets":[\#(asset)]}"#.utf8) }
+    let release = try Updater.parse(json(#"{"name":"a.zip","browser_download_url":"https://example.com/a.zip","digest":"sha256:ab"}"#))
+    #expect(release?.version == "1.10.0" && release?.sha256 == "ab")
+    #expect(try Updater.parse(json(#"{"name":"a.zip","browser_download_url":"https://example.com/a.zip","digest":null}"#)) == nil)
+    #expect(try Updater.parse(json(#"{"name":"a.dmg","browser_download_url":"https://example.com/a.dmg","digest":"sha256:ab"}"#)) == nil)
+    #expect(Updater.isNewer("0.10.0", than: "0.9.3") && !Updater.isNewer("0.3.0", than: "0.3.0") && !Updater.isNewer("0.2.9", than: "0.3.0"))
+}
+
+/// Tải bản phát hành thật về, thay một app giả bản cũ trong thư mục tạm. Chỉ chạy khi có mạng và được yêu cầu.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NHIP_TEST_UPDATE"] != nil))
+func installsPublishedRelease() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "nhip-update-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let old = try fakeApp(folder, version: "0.0.1", id: "studio.naai.nhip")
+    let release = try #require(try await Updater.check())
+    try await Updater.install(release, over: old)
+    #expect(Updater.info(old)?.version == release.version)
 }

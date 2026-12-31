@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         NSApp.setActivationPolicy(.regular)
         buildMenu()
         store.start()
+        store.watchUpdates()
         store.openMini = { [weak self] in self?.showMini() }
         openWindow()
         NSApp.activate()
@@ -248,6 +249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         func arrow(_ code: Int) -> String { String(UnicodeScalar(code)!) }
 
         add("HA Music", [
+            own("Kiểm tra bản mới…", #selector(checkUpdate)),
+            .separator(),
             own("Sửa giao diện (theme.json)…", #selector(editTheme), ","),
             own("Nạp lại giao diện", #selector(reloadTheme), "r"),
             .separator(),
@@ -292,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         NSApp.mainMenu = main
     }
 
+    @objc private func checkUpdate() { openWindow(); Task { await store.checkUpdate(quiet: false) } }
     @objc private func editTheme() { store.editTheme() }
     @objc private func reloadTheme() { store.reloadTheme() }
     @objc private func signOut() { store.signOut() }
