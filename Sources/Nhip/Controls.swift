@@ -58,23 +58,69 @@ struct Segments<Value: Hashable>: View {
     }
 }
 
-struct LevelSlider: View {
-    @Binding var value: Double
+/// Thanh kéo dùng chung cho âm lượng và tua bài. Rê chuột vào thì dày lên và hiện núm; vùng bắt chuột rộng hơn phần nhìn thấy.
+struct KnobTrack: View {
+    let fraction: Double
+    var thickness: CGFloat = 5
+    var knob: CGFloat = 14
+    /// Nới vùng bắt chuột ra ngoài khung, không làm đổi bố cục.
+    var reach = EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8)
+    let changed: (Double) -> Void
+    var ended: () -> Void = {}
+    @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
+    @State private var dragging = false
+
+    private struct Reach: Shape {
+        let edges: EdgeInsets
+        func path(in rect: CGRect) -> Path {
+            Path(CGRect(x: rect.minX - edges.leading, y: rect.minY - edges.top,
+                        width: rect.width + edges.leading + edges.trailing, height: rect.height + edges.top + edges.bottom))
+        }
+    }
 
     var body: some View {
+        let active = enabled && (hovering || dragging)
         GeometryReader { geo in
+            let x = geo.size.width * min(max(fraction, 0), 1)
             ZStack(alignment: .leading) {
-                Capsule().fill(.primary.opacity(0.14))
-                Capsule().fill(.tint).frame(width: geo.size.width * min(max(value / 100, 0), 1))
+                Capsule().fill(.primary.opacity(active ? 0.2 : 0.14))
+                Capsule().fill(.tint).frame(width: x)
             }
-            .frame(height: hovering ? 7 : 5).frame(maxHeight: .infinity).contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { value = min(max($0.location.x / geo.size.width, 0), 1) * 100 })
+            .frame(height: thickness + (active ? 2 : 0))
+            .overlay(alignment: .leading) {
+                Circle().fill(.white).overlay { Circle().strokeBorder(.black.opacity(0.1), lineWidth: 0.5) }
+                    .shadow(color: .black.opacity(0.3), radius: 2.5, y: 1)
+                    .frame(width: knob, height: knob)
+                    .scaleEffect(dragging && !Motion.reduced ? 1.2 : active || Motion.reduced ? 1 : 0.3)
+                    .opacity(active ? 1 : 0)
+                    .offset(x: x - knob / 2)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Reach(edges: reach))
+            .onHover { over in withAnimation(.snappy(duration: 0.18)) { hovering = over } }
+            .pointerStyle(!enabled ? nil : dragging ? .grabActive : .grabIdle)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged {
+                    if !dragging { withAnimation(.snappy(duration: 0.18)) { dragging = true } }
+                    changed(min(max($0.location.x / max(geo.size.width, 1), 0), 1))
+                }
+                .onEnded { _ in
+                    withAnimation(.snappy(duration: 0.18)) { dragging = false }
+                    ended()
+                })
         }
-        .frame(height: 18)
-        .onHover { over in withAnimation(.snappy(duration: 0.15)) { hovering = over } }
-        .accessibilityElement().accessibilityValue("\(Int(value)) phần trăm")
-        .accessibilityAdjustableAction { value = min(max(value + ($0 == .increment ? 5 : -5), 0), 100) }
+    }
+}
+
+struct LevelSlider: View {
+    @Binding var value: Double
+
+    var body: some View {
+        KnobTrack(fraction: value / 100) { value = $0 * 100 }
+            .frame(height: 18)
+            .accessibilityElement().accessibilityValue("\(Int(value)) phần trăm")
+            .accessibilityAdjustableAction { value = min(max(value + ($0 == .increment ? 5 : -5), 0), 100) }
     }
 }
 
@@ -100,6 +146,9 @@ extension View {
     /// Nhận phím khi view đang hiện, trước mọi thứ khác trong app. Trả về true là đã xử lý.
     func onKeys(_ handle: @escaping (NSEvent) -> Bool) -> some View { modifier(KeyCatcher(handle: handle)) }
 
+    /// Biết mọi cú bấm chuột trong cửa sổ khi view đang hiện, theo toạ độ `.global`; không giữ lại cú bấm.
+    func onClicks(_ handle: @escaping (CGPoint) -> Void) -> some View { modifier(ClickWatcher(handle: handle)) }
+
     /// Menu riêng của app khi bấm chuột phải.
     func rightClickMenu(_ entries: @escaping () -> [MenuEntry]) -> some View { modifier(RightClickMenu(entries: entries)) }
 }
@@ -117,6 +166,29 @@ private struct KeyCatcher: ViewModifier {
                 let box = box
                 box.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                     MainActor.assumeIsolated { box.handle?(event) == true } ? nil : event
+                }
+            }
+            .onDisappear { if let monitor = box.monitor { NSEvent.removeMonitor(monitor) }; box.monitor = nil }
+    }
+}
+
+private struct ClickWatcher: ViewModifier {
+    let handle: (CGPoint) -> Void
+    @State private var box = Box()
+
+    @MainActor final class Box { var monitor: Any?; var handle: ((CGPoint) -> Void)? }
+
+    func body(content: Content) -> some View {
+        box.handle = handle
+        return content
+            .onAppear {
+                let box = box
+                box.monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+                    MainActor.assumeIsolated {
+                        let height = event.window?.contentView?.bounds.height ?? 0
+                        box.handle?(CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y))
+                    }
+                    return event
                 }
             }
             .onDisappear { if let monitor = box.monitor { NSEvent.removeMonitor(monitor) }; box.monitor = nil }

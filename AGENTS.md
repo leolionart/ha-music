@@ -14,6 +14,7 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | Thông số giao diện, đọc `theme.json` | `Sources/Nhip/Theme.swift` |
 | Quét LAN (Bonjour), đăng nhập Home Assistant qua trình duyệt | `Sources/NhipCore/Discovery.swift`, `SignIn.swift` |
 | Nút, thẻ, thanh trượt, menu tự vẽ | `Sources/Nhip/Controls.swift` |
+| Hiệu ứng chuyển động, khung giữ chỗ, trái tim | `Sources/Nhip/Motion.swift` |
 | Màu, nền kính và quầng sáng từ bìa | `Sources/Nhip/Glow.swift` |
 | Màn hình | `RootView.swift`, `SignInView.swift`, `ContentPane.swift`, `PlayerBar.swift` |
 | Cửa sổ, menu, icon menu bar | `AppDelegate.swift` |
@@ -49,10 +50,14 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **So sánh bài hát:** dùng `MediaItem.isSame` hoặc `aliases`, không so `uri`. Playlist trả mã nguồn nhạc, hàng đợi trả mã thư viện cho cùng một bài.
 - **Bỏ thích** cần mã trong thư viện, nên item từ nguồn ngoài phải tra `music/item_by_uri` trước.
 - **Lỗi đăng nhập:** mã 20, 21, 23. Các mã khác là lỗi kết nối hoặc lỗi lệnh, app sẽ thử lại chứ không bắt đăng nhập lại.
+- **Keychain hỏi lại sau cập nhật:** chứng chỉ tự tạo không có Team ID nên macOS ghi quyền theo mã băm từng bản (`partition_id` là `cdhash:…`), chữ ký cố định không đủ. `Credentials.handOver` cho bản mới chạy ngầm với `--adopt-token` để tự lưu token; đừng bỏ hay đổi tên cờ này, bản đã cài đang gọi nó.
 - **Danh sách dài** trả từng trang 500 mục; server có thể gửi thêm nhiều phần (`partial`).
 - **Đăng nhập Home Assistant:** `auth/authorization_url` với `return_url` là cổng loopback; server trả token trong tham số `code`. `auth/exchange` (PKCE) chỉ dùng được qua Remote Access.
 - **Quầng sáng** tính một lần trên ảnh 96px rồi phóng to. Đừng thay bằng `.blur()` động, tốn GPU liên tục.
-- **Giao diện tự vẽ:** không dùng menu, hộp thoại, Picker, Slider, sidebar hay toolbar mặc định của macOS. Dùng `Controls.swift`: `.pill`, `Segments`, `LevelSlider`, `inputBox()`, `MenuButton`, `rightClickMenu`; hộp thoại qua `Store.dialog`. Ngoại lệ: thanh menu của hệ thống, ba nút cửa sổ, popover menu bar.
+- **Giao diện tự vẽ:** không dùng menu, hộp thoại, Picker, Slider, sidebar hay toolbar mặc định của macOS. Dùng `Controls.swift`: `.pill`, `Segments`, `LevelSlider`, `KnobTrack` (thanh có núm kéo), `inputBox()`, `MenuButton`, `rightClickMenu`; hộp thoại qua `Store.dialog`. Ngoại lệ: thanh menu của hệ thống, ba nút cửa sổ, popover menu bar.
+- **Hiệu ứng** dùng `Motion.swift`, luôn xét `Motion.reduced`. Không để hiệu ứng lặp mãi ngoài lúc đang tải, vì tốn CPU khi rảnh.
+- **Dòng của `List`** được tạo muộn hơn view cha, nên hiệu ứng lúc hiện phải do từng dòng tự giữ trạng thái (`reveal`). `.animation(value:)` đặt ngoài `List` làm các dòng cũ và mới bay đè lên nhau; chỉ cần đổi độ mờ thì dùng `.animation(_:) { $0.opacity(…) }`.
+- **View đang mờ đi trong `ZStack`** bị đẩy xuống dưới cùng; có lớp đục như `WindowGlass` thì phải đặt `zIndex`, nếu không nó mất ngay.
 - **Menu** cần `MenuHost` ở gốc mỗi cửa sổ. `onKeys` nhận phím trước mọi nơi khác nên chỉ gắn vào thứ đang mở.
 - **Ô nhập trong `List`** bị macOS tự bật nền trắng khi bấm vào; `MainWindow.makeFirstResponder` tắt nền đó.
 - **`music/search` chung** chỉ lấy vài bài của YouTube Music và bỏ qua nó khi thư viện có bài trùng tên. Muốn đủ thì gửi riêng `media_types: ["track"]` và `providers: ["ytmusic"]` (`Client.searchTracks`).

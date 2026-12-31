@@ -5,14 +5,31 @@ struct ContentPane: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        Group {
-            switch store.route {
-            case .search: SearchPage()
-            case .favorites(let kind): LibraryPage(kind: kind, favorite: true).id(store.route)
-            case .library(let kind): LibraryPage(kind: kind, favorite: false).id(store.route)
-            case .collection(let item): CollectionPage(item: item).id(item.uri)
-            case .similar(let item): SimilarPage(seed: item).id(item.uri)
+        ZStack {
+            Group {
+                switch store.route {
+                case .search: SearchPage()
+                case .favorites(let kind): LibraryPage(kind: kind, favorite: true)
+                case .library(let kind): LibraryPage(kind: kind, favorite: false)
+                case .collection(let item): CollectionPage(item: item)
+                case .similar(let item): SimilarPage(seed: item)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(page)
+            .transition(Motion.turn(store.direction))
+        }
+        .animation(Motion.page, value: page)
+    }
+
+    /// Playlist đổi tên hay đổi ảnh vẫn là trang cũ, nên không so cả `route`.
+    private var page: String {
+        switch store.route {
+        case .search: "search"
+        case .favorites(let kind): "favorites/\(kind)"
+        case .library(let kind): "library/\(kind)"
+        case .collection(let item): "collection/\(item.uri)"
+        case .similar(let item): "similar/\(item.uri)"
         }
     }
 }
@@ -23,6 +40,8 @@ final class Pager {
     private(set) var items: [MediaItem] = []
     private(set) var loading = false
     private(set) var error: String?
+    /// Đã có câu trả lời đầu tiên, dù là danh sách rỗng hay lỗi.
+    private(set) var answered = false
     private var done = false
     private var generation = 0
     @ObservationIgnored private var fetch: ((Int) async throws -> [MediaItem])?
@@ -50,6 +69,9 @@ final class Pager {
         done = last
     }
 
+    /// Chưa có gì để hiện và đang chờ server: hiện khung giữ chỗ.
+    func isWaiting(_ store: Store) -> Bool { items.isEmpty && (loading || !answered && store.client != nil) }
+
     func more() async { if !done, !loading, error == nil { await load(replacing: false) } }
 
     private func load(replacing: Bool) async {
@@ -68,6 +90,7 @@ final class Pager {
             self.error = error.localizedDescription
         }
         loading = false
+        answered = true
     }
 }
 
@@ -95,12 +118,12 @@ struct LibraryPage: View {
                 TrackList(tracks: shown, container: nil, header: AnyView(VStack(spacing: 0) {
                     topBar
                     if width >= 620, !shown.isEmpty { DateHeader(filter: $filter) }
-                }), dates: width >= 620, wide: width >= 900) { await pager.more() }
+                }), dates: width >= 620, wide: width >= 900, waiting: waiting) { await pager.more() }
             } else {
-                CardGrid(items: shown, header: AnyView(cardHeader)) { await pager.more() }
+                CardGrid(items: shown, header: AnyView(cardHeader), waiting: waiting) { await pager.more() }
             }
         }
-        .overlay { ListStatus(pager: pager, empty: emptyText, isEmpty: shown.isEmpty) }
+        .overlay { ListStatus(pager: pager, empty: emptyText, isEmpty: shown.isEmpty, waiting: waiting) }
         .task(id: Key(filter: filter, erased: erased, tags: filter.genre == nil ? 0 : store.tagEdits, ready: store.phase == .ready, playlists: kind == .playlist || kind == .radio ? store.playlists.map { $0.uri + $0.name } : [])) {
             guard let client = store.client else { return }
             let (kind, favorite, filter) = (kind, erased ? false : favorite ? true : nil, filter)
@@ -120,6 +143,8 @@ struct LibraryPage: View {
         #endif
     }
 
+    private var waiting: Bool { shown.isEmpty && pager.isWaiting(store) }
+
     private var filterBar: some View {
         HStack(spacing: 8) {
             FilterButton(kind: kind, filter: $filter, erased: !favorite && store.canErase && (kind == .track || kind == .playlist) ? $erased : nil)
@@ -137,7 +162,7 @@ struct LibraryPage: View {
     /// Đủ chỗ thì các thẻ của Yêu thích nằm cùng hàng với ô lọc, chật thì xuống hàng.
     @ViewBuilder private var topBar: some View {
         if favorite {
-            let tabs = Segments(options: MediaKind.allCases.map { ($0, $0.label) }, selection: Binding(get: { kind }, set: { store.route = .favorites($0) })).fixedSize()
+            let tabs = Segments(options: MediaKind.allCases.map { ($0, $0.label) }, selection: Binding(get: { kind }, set: { store.switchTab(.favorites($0)) })).fixedSize()
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) { tabs.padding(.leading, 8); Spacer(minLength: 8); filterBar }
                 VStack(alignment: .leading, spacing: 0) { tabs.padding(.leading, 8).padding(.top, 4); filterBar }
@@ -175,12 +200,17 @@ struct ListStatus: View {
     let pager: Pager
     let empty: String
     let isEmpty: Bool
+    /// Danh sách đang hiện khung giữ chỗ thì không cần vòng xoay.
+    var waiting = false
 
     var body: some View {
-        if isEmpty {
-            if pager.loading { Spinner() }
-            else { Text(pager.error ?? empty).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24) }
+        ZStack {
+            if isEmpty, !waiting {
+                if pager.loading { Spinner() }
+                else { Text(pager.error ?? empty).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24).transition(.opacity) }
+            }
         }
+        .animation(.easeOut(duration: 0.25), value: isEmpty && !waiting)
     }
 }
 
@@ -196,8 +226,8 @@ struct CollectionPage: View {
 
     var body: some View {
         // playlist và album giữ đủ bài, vì server phát nguyên danh sách
-        TrackList(tracks: item.kind == .artist ? pager.items.filter { !store.isErased($0) } : pager.items, container: item, header: AnyView(hero), picked: editing ? $picked : nil) { await pager.more() }
-            .overlay { ListStatus(pager: pager, empty: item.isMyPlaylist ? "Chưa có bài nào. Bấm chuột phải vào một bài để thêm vào đây." : "Chưa có bài nào.", isEmpty: pager.items.isEmpty) }
+        TrackList(tracks: item.kind == .artist ? pager.items.filter { !store.isErased($0) } : pager.items, container: item, header: AnyView(hero), picked: editing ? $picked : nil, waiting: pager.isWaiting(store)) { await pager.more() }
+            .overlay { ListStatus(pager: pager, empty: item.isMyPlaylist ? "Chưa có bài nào. Bấm chuột phải vào một bài để thêm vào đây." : "Chưa có bài nào.", isEmpty: pager.items.isEmpty, waiting: pager.isWaiting(store)) }
             .overlay(alignment: .bottom) { if editing { editBar.padding(.bottom, 10).transition(.move(edge: .bottom).combined(with: .opacity)) } }
             .animation(.smooth(duration: 0.25), value: editing)
             .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { narrow = $0 }
@@ -246,7 +276,7 @@ struct CollectionPage: View {
                         Button { store.play([item]) } label: { Label("Phát", systemImage: "play.fill") }
                             .buttonStyle(.pillProminent)
                         Button { store.toggleLike(item) } label: {
-                            Image(systemName: store.isLiked(item) ? "heart.fill" : "heart").foregroundStyle(store.isLiked(item) ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                            Heart(item: item, idle: AnyShapeStyle(.primary))
                         }
                         .buttonStyle(.pillCircle).accessibilityLabel(store.isLiked(item) ? "Bỏ thích" : "Thích")
                         if item.kind != .radio, !item.isDynamic {
@@ -277,8 +307,8 @@ struct SimilarPage: View {
     @State private var pager = Pager()
 
     var body: some View {
-        TrackList(tracks: pager.items.filter { !store.isErased($0) }, container: nil, header: AnyView(header)) {}
-            .overlay { ListStatus(pager: pager, empty: "Chưa biết style của bài này.\nGắn thể loại để app tìm bài cùng thể loại trong thư viện.", isEmpty: pager.items.isEmpty) }
+        TrackList(tracks: pager.items.filter { !store.isErased($0) }, container: nil, header: AnyView(header), waiting: pager.isWaiting(store)) {}
+            .overlay { ListStatus(pager: pager, empty: "Chưa biết style của bài này.\nGắn thể loại để app tìm bài cùng thể loại trong thư viện.", isEmpty: pager.items.isEmpty, waiting: pager.isWaiting(store)) }
             .task(id: [store.phase == .ready ? 1 : 0, store.tagEdits]) {
                 guard let client = store.client else { return }
                 let seed = seed
@@ -306,9 +336,9 @@ struct SimilarPage: View {
 struct SearchPage: View {
     @Environment(Store.self) private var store
     @State private var results: SearchResults?
-    @State private var searching = false
     @State private var error: String?
     @State private var tube = Tube.idle
+    @State private var settled = false
 
     /// Kết quả tìm riêng trên YouTube Music: tự tìm khi thư viện không có bài nào, còn lại chờ bấm nút.
     private enum Tube { case idle, loading, found([MediaItem]), missing, failed(String) }
@@ -330,36 +360,51 @@ struct SearchPage: View {
                     section("Radio", results.radio)
                 }
                 .listStyle(.plain).scrollContentBackground(.hidden).scrollEdgeEffectStyle(.soft, for: .top)
+                // kết quả của từ khoá cũ mờ đi trong lúc chờ
+                // chỉ độ mờ có hiệu ứng, nếu không các dòng cũ và mới bay đè lên nhau
+                .animation(.easeInOut(duration: 0.2)) { $0.opacity(store.searching ? 0.5 : 1) }
+            } else if isWaiting {
+                Skeleton().padding(.horizontal, 12).padding(.top, 14)
+                Spacer(minLength: 0)
             } else {
                 Spacer()
             }
         }
+        // thiếu khung này thì lớp chữ bên dưới không có chỗ để hiện
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .settles($settled, isEmpty: results == nil)
         .overlay {
-            if searching, results == nil { Spinner() }
+            if isWaiting { EmptyView() }
             else if let error { Text(error).foregroundStyle(.secondary) }
             else if store.query.isEmpty { Text("Gõ vào ô tìm kiếm phía trên.").foregroundStyle(.secondary) }
         }
         .task(id: store.query) {
             let query = store.query.trimmingCharacters(in: .whitespaces)
-            guard query.count > 1, let client = store.client else { results = nil; error = nil; tube = .idle; return }
+            guard query.count > 1, let client = store.client else { results = nil; error = nil; tube = .idle; store.searching = false; return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
-            searching = true
+            store.searching = true
             do {
                 let found = try await client.search(query)
                 guard !Task.isCancelled else { return }
                 results = found
                 error = nil
                 tube = .idle
-                searching = false
+                store.searching = false
                 if !found.tracks.contains(where: { $0.provider == "library" && !store.isErased($0) }) { await searchTube(query, auto: true) }
             } catch {
                 guard !Task.isCancelled else { return }
                 results = nil
                 self.error = error.localizedDescription
             }
-            searching = false
+            store.searching = false
         }
+        .onDisappear { store.searching = false }
+    }
+
+    /// Tính cả lúc chờ gõ xong, để trang không trống một nhịp trước khi tìm.
+    private var isWaiting: Bool {
+        results == nil && error == nil && store.client != nil && store.query.trimmingCharacters(in: .whitespaces).count > 1
     }
 
     /// Bài của YouTube Music lẫn trong kết quả chung thì chỉ hiện ở danh sách riêng.
@@ -414,13 +459,14 @@ struct SearchPage: View {
         if !items.isEmpty {
             // không dùng Section: tiêu đề dính của List kéo theo một vạch kẻ dưới header
             HStack { Text(title).font(.title3.bold()); Spacer(minLength: 0); trailing() }
-                .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4).plainRow()
+                .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4).reveal(0, settled: settled).plainRow()
             Group {
                 // mã dòng phải khác nhau giữa các nhóm, trùng thì List giữ lại dòng cũ khi danh sách đổi
-                ForEach(items.enumerated().map { (id: "\(title)/\($0.offset)/\($0.element.uri)", item: $0.element) }, id: \.id) { _, item in
+                ForEach(items.enumerated().map { (id: "\(title)/\($0.offset)/\($0.element.uri)", index: $0.offset, item: $0.element) }, id: \.id) { _, index, item in
                     ItemRow(item: item, showsAlbum: false) {
                         if item.kind == .track || item.kind == .radio { store.play([item]) } else { store.go(.collection(item)) }
                     }
+                    .reveal(index + 1, settled: settled)
                     .plainRow()
                 }
             }
@@ -444,14 +490,29 @@ struct TrackList: View {
     /// Hiện ngày thêm và lần nghe gần nhất; khi đó cột album chỉ còn chỗ nếu cửa sổ rộng.
     var dates = false
     var wide = true
+    var waiting = false
     let more: () async -> Void
+    @State private var settled = false
+
+    /// Trong thư viện mỗi dòng mang mã của bài, để bài vừa bỏ thích thu lại đúng chỗ. Playlist có thể chứa một bài nhiều lần nên theo vị trí.
+    private var rows: [(id: String, index: Int)] {
+        guard container == nil else { return tracks.indices.map { ("\($0)", $0) } }
+        var seen: [String: Int] = [:]
+        return tracks.enumerated().map { index, track in
+            let times = seen[track.uri, default: 0]
+            seen[track.uri] = times + 1
+            return (times == 0 ? track.uri : "\(track.uri)#\(times)", index)
+        }
+    }
 
     var body: some View {
         // List tái sử dụng dòng nên RAM không tăng theo độ dài danh sách
         List {
             header?.plainRow()
-            ForEach(tracks.indices, id: \.self) { index in
+            if waiting { Skeleton().plainRow() }
+            ForEach(rows, id: \.id) { _, index in
                 row(index)
+                    .reveal(index, settled: settled)
                     .plainRow()
                     .onAppear { if index == tracks.count - 20 || index == tracks.count - 1 { Task { await more() } } }
             }
@@ -465,6 +526,7 @@ struct TrackList: View {
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .environment(\.defaultMinListRowHeight, 20)
+        .settles($settled, isEmpty: tracks.isEmpty)
     }
 
     @ViewBuilder private func row(_ index: Int) -> some View {
@@ -548,6 +610,7 @@ struct ItemRow: View {
                                     RoundedRectangle(cornerRadius: min(theme.cornerRadius, theme.artworkSize / 2), style: .continuous).fill(.black.opacity(0.45))
                                     Image(systemName: hovering ? opensPage ? "chevron.right" : "play.fill" : "waveform")
                                         .foregroundStyle(.white).font(.system(size: theme.artworkSize * 0.38))
+                                        .contentTransition(.symbolEffect(.replace))
                                 }
                             }
                     }
@@ -568,7 +631,7 @@ struct ItemRow: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle(scale: 0.985))
             if dates {
                 DateText(date: item.addedAt, empty: "")
                 DateText(date: store.lastPlayed(item), empty: "Chưa nghe")
@@ -583,6 +646,8 @@ struct ItemRow: View {
         .background(isCurrent ? AnyShapeStyle(.tint.opacity(0.14)) : hovering ? AnyShapeStyle(.primary.opacity(0.07)) : AnyShapeStyle(.clear),
                     in: .rect(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .animation(Motion.list, value: isCurrent)
         .rightClickMenu { store.menu(for: item, in: playlist, count: count) }
     }
 }
@@ -640,9 +705,7 @@ struct LikeButton: View {
     var body: some View {
         let liked = store.isLiked(item)
         Button { store.toggleLike(item) } label: {
-            Image(systemName: liked ? "heart.fill" : "heart").font(.system(size: size))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(liked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            Heart(item: item, size: size)
                 .frame(width: 26, height: 26).contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -655,20 +718,28 @@ struct CardGrid: View {
     @Environment(Store.self) private var store
     let items: [MediaItem]
     var header: AnyView?
+    var waiting = false
     let more: () async -> Void
+    @State private var settled = false
 
     var body: some View {
         let size = store.theme.cardSize
         ScrollView {
             header.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: 22, alignment: .top)], alignment: .leading, spacing: 26) {
-                ForEach(items.indices, id: \.self) { index in
-                    Card(item: items[index], size: size)
-                        .onAppear { if index == items.count - 1 { Task { await more() } } }
+            ZStack(alignment: .top) {
+                if waiting { Skeleton(shape: .cards).padding(.horizontal, 24).padding(.top, 10).transition(.opacity) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: 22, alignment: .top)], alignment: .leading, spacing: 26) {
+                    ForEach(items.indices, id: \.self) { index in
+                        Card(item: items[index], size: size)
+                            .reveal(index, settled: settled)
+                            .onAppear { if index == items.count - 1 { Task { await more() } } }
+                    }
                 }
+                .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 20)
             }
-            .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 20)
+            .animation(.easeOut(duration: 0.25), value: waiting)
         }
+        .settles($settled, isEmpty: items.isEmpty)
     }
 }
 
@@ -686,14 +757,15 @@ struct Card: View {
                         corner: isArtist ? size / 2 : max(store.theme.cornerRadius, size * 0.07),
                         seed: item.kind == .playlist ? item.name : nil)
                     .shadow(color: .black.opacity(hovering ? 0.35 : 0.18), radius: hovering ? 14 : 7, y: hovering ? 8 : 4)
+                    .scaleEffect(hovering && !Motion.reduced ? 1.025 : 1)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityLabel(item.name)
+            .buttonStyle(PressStyle()).accessibilityLabel(item.name)
             .overlay(alignment: .bottomTrailing) {
                 if hovering {
                     Button { store.play([item]) } label: { Image(systemName: "play.fill") }
                         .buttonStyle(PillStyle(circle: true, height: 38)).padding(10)
-                        .accessibilityLabel("Phát \(item.name)").transition(.opacity)
+                        .accessibilityLabel("Phát \(item.name)").transition(Motion.reduced ? .opacity : .opacity.combined(with: .scale(scale: 0.7)))
                 }
             }
             HStack(alignment: .top, spacing: 2) {

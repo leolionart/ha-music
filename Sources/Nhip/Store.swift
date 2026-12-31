@@ -39,11 +39,17 @@ final class Store {
     private var played: [String: Date] = [:]
     /// Trạng thái thích mới hơn dữ liệu đã tải, theo uri.
     private(set) var likes: [String: Bool] = [:]
+    /// Lần thả tim gần nhất từ app này, để trái tim của đúng bài đó nảy lên.
+    private(set) var lastLike: (item: MediaItem, count: Int)?
     /// Trạng thái đã xoá mới hơn dữ liệu đã tải, theo uri.
     private var erased: [String: Bool] = [:]
 
     var route = Route.favorites(.track)
     private(set) var history: [Route] = []
+    /// 1 khi mở trang mới, -1 khi quay lại, 0 khi đổi thẻ; trang mới trượt vào theo hướng này.
+    private(set) var direction: CGFloat = 0
+    /// Đang chờ kết quả tìm kiếm.
+    var searching = false
     var query = ""
     var showQueue = false { didSet { if showQueue { reloadQueue() } else { queueItems = [] } } }
     /// Chỉ vẽ viền focus khi đang dùng phím Tab; macOS tự focus nút đầu tiên lúc mở cửa sổ.
@@ -197,6 +203,12 @@ final class Store {
             client.close()
             throw error
         }
+    }
+
+    /// Sau khi thay app: để bản mới tự lưu token, macOS khỏi hỏi lại mật khẩu Keychain.
+    func handOverToken(to bundle: URL) async {
+        guard let address, !token.isEmpty, !Self.isTesting, let name = Bundle.main.executableURL?.lastPathComponent else { return }
+        _ = await Credentials.handOver(token, for: address.base.absoluteString, to: bundle.appending(path: "Contents/MacOS/\(name)"))
     }
 
     func signOut() {
@@ -371,7 +383,9 @@ final class Store {
             guard !Task.isCancelled,
                   let items = try? await client.list("player_queues/items", ["queue_id": id, "limit": 200, "offset": offset], of: QueueItem.self),
                   !Task.isCancelled else { return }
-            queueItems = items
+            // mở hàng đợi hay đổi loa thì hiện ngay; chỉ thêm, bớt, sang bài mới chạy hiệu ứng
+            let known = Set(queueItems.map(\.id))
+            withAnimation(items.contains { known.contains($0.id) } ? Motion.list : nil) { queueItems = items }
         }
     }
 
@@ -414,12 +428,23 @@ final class Store {
     func go(_ next: Route) {
         showNowPlaying = false
         guard next != route else { return }
+        direction = 1
         history.append(route)
         if history.count > 50 { history.removeFirst() }
         route = next
     }
 
-    func back() { if let last = history.popLast() { route = last } }
+    func back() {
+        guard let last = history.popLast() else { return }
+        direction = -1
+        route = last
+    }
+
+    /// Đổi thẻ trong Yêu thích: không trượt, không thêm vào lịch sử.
+    func switchTab(_ next: Route) {
+        direction = 0
+        route = next
+    }
 
     // MARK: Thao tác
 
@@ -511,7 +536,9 @@ final class Store {
 
     func toggleLike(_ item: MediaItem) {
         let old = isLiked(item)
-        setLike(item, !old)
+        // dòng vừa bỏ thích trong trang Yêu thích thu lại thay vì biến mất
+        withAnimation(Motion.list) { setLike(item, !old) }
+        if !old { lastLike = (item, (lastLike?.count ?? 0) + 1) }
         perform { [weak self] client in
             do { try await client.setFavorite(item, !old) } catch {
                 self?.setLike(item, old)

@@ -62,6 +62,7 @@ extension Store {
                     Task { @MainActor in if self.updating { self.updateStep = part < 1 ? .downloading(part) : .installing } }
                 }
                 updateStep = .reopening
+                await handOverToken(to: bundle)
                 try Updater.reopen(bundle, after: ProcessInfo.processInfo.processIdentifier)
                 NSApp.quitFromTask()
             } catch {

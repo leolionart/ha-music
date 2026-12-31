@@ -40,6 +40,9 @@ final class ArtworkLoader {
         return image
     }
 
+    /// Bìa nhỏ của bài đang phát, giữ riêng vì bộ đệm có thể đã dọn mất nó.
+    var small: (image: ItemImage, picture: NSImage)?
+
     private var palettes: [Palette] = []
 
     func palette(_ url: URL) async -> Palette? {
@@ -55,7 +58,7 @@ final class ArtworkLoader {
         return Glow.make(image, key: url)
     }
 
-    func clear() { memory.removeAllObjects(); palettes = [] }
+    func clear() { memory.removeAllObjects(); palettes = []; small = nil }
 
     private nonisolated static func fetch(_ url: URL, _ pixels: Int, _ session: URLSession) async -> CGImage? {
         guard let (data, response) = try? await session.data(from: url),
@@ -79,6 +82,8 @@ struct Artwork: View {
     var corner: CGFloat?
     /// Có tên thì ô chưa có ảnh được tô màu riêng theo tên.
     var seed: String?
+    /// Giữ bìa cũ tới khi có bìa mới rồi mờ dần sang. Không dùng cho dòng danh sách vì sẽ hiện nhầm bìa bài khác.
+    var keepsOld = false
     @State private var loaded: NSImage?
 
     private var pixels: Int { Int(size * 2) }
@@ -101,6 +106,8 @@ struct Artwork: View {
             }
             if let loaded {
                 Image(nsImage: loaded).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size).clipped()
+                    .id(ObjectIdentifier(loaded)).transition(.opacity)
             } else {
                 Image(systemName: symbol).font(.system(size: size * (seed == nil ? 0.32 : 0.42)))
                     .foregroundStyle(seed != nil && image == nil ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.tertiary))
@@ -110,12 +117,18 @@ struct Artwork: View {
         .clipShape(shape)
         .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.5) }
         .accessibilityHidden(true)
+        .onChange(of: loaded) { if keepsOld, pixels <= 120, let image, let loaded { ArtworkLoader.shared.small = (image, loaded) } }
         .task(id: url) {
             guard let url else { loaded = nil; return }
-            if let hit = ArtworkLoader.shared.cached(url, pixels) { loaded = hit; return }
-            loaded = nil
+            if let hit = ArtworkLoader.shared.cached(url, pixels) {
+                withAnimation(keepsOld && loaded != nil ? .easeInOut(duration: 0.4) : nil) { loaded = hit }
+                return
+            }
+            if !keepsOld { loaded = nil }
+            // mở màn Đang phát: dùng tạm bìa nhỏ của thanh phát, khỏi hiện ô xám
+            else if loaded == nil, image != nil, ArtworkLoader.shared.small?.image == image { loaded = ArtworkLoader.shared.small?.picture }
             let result = await ArtworkLoader.shared.load(url, pixels: pixels)
-            if !Task.isCancelled { loaded = result }
+            if !Task.isCancelled { withAnimation(.easeOut(duration: keepsOld ? 0.4 : 0.25)) { loaded = result } }
         }
     }
 }

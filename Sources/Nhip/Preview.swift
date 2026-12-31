@@ -33,6 +33,8 @@ enum Preview {
                 if env["NHIP_SWITCH"] != nil { try await switchMini(store, window, folder); exit(0) }
                 if env["NHIP_LOCAL"] != nil { try await local(store, window, folder); exit(0) }
                 if env["NHIP_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
+                if env["NHIP_KNOB"] != nil { try await knob(store, window, folder); exit(0) }
+                if env["NHIP_MOTION"] != nil { try await motion(store, window, folder); exit(0) }
                 if env["NHIP_MEDIA"] != nil { try await media(store); exit(0) }
                 if env["NHIP_SCAN"] != nil { try await scan(store, window, folder); exit(0) }
                 if env["NHIP_TUBE"] != nil {
@@ -551,14 +553,121 @@ enum Preview {
         try await shot(window, folder, "35-radio-trong")
     }
 
+    /// NHIP_KNOB=1: kéo thanh âm lượng và thanh tua ở thanh phát và màn Đang phát, bắt đầu từ chỗ lệch dưới thanh để thử vùng bắt chuột.
+    private static func knob(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        try await Task.sleep(for: .seconds(1.5))
+        let size = window.contentView!.bounds.size
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) async throws {
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        func drag(_ name: String, from: CGFloat, to: CGFloat, y: CGFloat, value: () -> Double) async throws {
+            let before = value()
+            try await mouse(.leftMouseDown, from, y)
+            for step in 1...6 { try await mouse(.leftMouseDragged, from + (to - from) * CGFloat(step) / 6, y) }
+            try await Task.sleep(for: .milliseconds(300))
+            try save(try capture(window), folder, name)
+            try await mouse(.leftMouseUp, to, y)
+            try await Task.sleep(for: .milliseconds(400))
+            print(value() > before + 10 ? "đạt:" : "HỎNG:", name, before, "→", value())
+        }
+        func position() -> Double { store.progress.position(at: .now, duration: store.current?.duration ?? 0) }
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            try await mouse(.leftMouseDown, x, y); try await mouse(.leftMouseUp, x, y)
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        // người dùng có thể đang rê chuột trên cùng máy: chuột thật có số thứ tự khác 0, chặn lại để không phá phép thử
+        var real = 0
+        let guardian = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown]) { event in
+            if event.eventNumber != 0 { real += 1; return nil }
+            return event
+        }
+        defer { if let guardian { NSEvent.removeMonitor(guardian) }; print("chuột thật đã chặn:", real) }
+        // kéo được thì bảng đang mở, không đổi thì bảng đã đóng
+        try await click(1129, 712)
+        try await drag("70-am-luong", from: 990, to: 1050, y: 649) { store.player?.volume ?? 0 }
+        for level in [0.0, 20, 50, 90] {
+            store.setVolume(level)
+            try await Task.sleep(for: .milliseconds(600))
+            try save(try capture(window), folder, "78-muc-\(Int(level))")
+        }
+        try await click(600, 300)
+        let level = store.player?.volume
+        try await click(1010, 649)
+        print(store.player?.volume == level ? "đạt:" : "HỎNG:", "bấm ra ngoài thì đóng bảng âm lượng")
+        try save(try capture(window), folder, "71-dong-bang")
+        try await drag("71-tua", from: 600, to: 760, y: 734, value: position)
+        try save(try capture(window), folder, "72-tha-ra")
+        store.showNowPlaying = true
+        store.setVolume(20)
+        store.seek(to: 20)
+        try await Task.sleep(for: .seconds(1.5))
+        try await drag("73-tua-dang-phat", from: 500, to: 650, y: 543, value: position)
+        try await drag("74-am-luong-dang-phat", from: 500, to: 650, y: 677) { store.player?.volume ?? 0 }
+        store.showNowPlaying = false
+        store.setVolume(100)
+        try await shot(window, folder, "75-thanh-phat")
+        window.setContentSize(NSSize(width: 1000, height: 560))
+        try await shot(window, folder, "76-thanh-phat-nho")
+        store.showQueue = true
+        try await shot(window, folder, "77-thanh-phat-hep")
+    }
+
+    /// NHIP_MOTION=1: chụp liên tiếp từng hiệu ứng chuyển động (hoặc chỉ vài cái: NHIP_MOTION=a,l), tên ảnh là số mili giây kể từ lúc bấm.
+    private static func motion(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        let only = env["NHIP_MOTION"]!.split(separator: ",")
+        func film(_ name: String, seconds: Double = 0.9, _ act: () -> Void) async throws {
+            guard only == ["1"] || only.contains(where: name.hasPrefix) else { act(); return try await Task.sleep(for: .milliseconds(300)) }
+            try await Task.sleep(for: .seconds(1.5))
+            let start = ContinuousClock.now
+            var frames: [(Int, CGImage)] = []
+            act()
+            while start.duration(to: .now) < .seconds(seconds) {
+                let time = Int(start.duration(to: .now) / .milliseconds(1))
+                frames.append((time, try capture(window)))
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            for (time, image) in frames { try save(image, folder, String(format: "%@-%04d", name, time)) }
+            let gaps = zip(frames.dropFirst(), frames).map { $0.0 - $1.0 }
+            print(name, frames.count, "ảnh, khựng lâu nhất", gaps.max() ?? 0, "ms")
+        }
+        try await film("a-trang-bai-hat", seconds: 1.6) { store.go(.library(.track)) }
+        let songs = try await store.client?.library(.track) ?? []
+        try await film("b-tha-tim") { store.toggleLike(songs[1]) }
+        try await film("c-trang-album", seconds: 1.6) { store.go(.library(.album)) }
+        try await film("d-quay-lai", seconds: 1.6) { store.back() }
+        try await film("e-yeu-thich", seconds: 1.4) { store.go(.favorites(.track)) }
+        try await film("f-bo-thich") { store.toggleLike(songs[1]) }
+        try await film("g-doi-the", seconds: 1.4) { store.switchTab(.favorites(.album)) }
+        try await film("h-tim-kiem", seconds: 2.2) { store.query = "bài" }
+        try await film("i-tim-tiep", seconds: 1.8) { store.query = "bài 1" }
+        try await film("j-xoa-tu-khoa") { store.query = "" }
+        try await film("k-dang-phat") { store.showNowPlaying = true }
+        try await film("l-doi-bai", seconds: 1.4) { store.next() }
+        try await film("m-tam-dung") { store.playPause() }
+        try await film("n-dong") { store.showNowPlaying = false }
+        if let playlist = store.playlists.first {
+            try await film("o-playlist", seconds: 1.6) { store.go(.collection(playlist)) }
+        }
+    }
+
     private static func shot(_ window: NSWindow, _ folder: URL, _ name: String) async throws {
         try await Task.sleep(for: .seconds(2.5))
+        try save(try capture(window), folder, name)
+    }
+
+    private static func save(_ image: CGImage, _ folder: URL, _ name: String) throws {
+        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+    }
+
+    private static func capture(_ window: NSWindow) throws -> CGImage {
         // cacheDisplay không vẽ được kính; app được phép chụp cửa sổ của chính nó mà không cần quyền quay màn hình
         typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
               let image = unsafeBitCast(symbol, to: Capture.self)(.null, 1 << 3, UInt32(window.windowNumber), 1)?.takeRetainedValue()
         else { throw CocoaError(.featureUnsupported) }
-        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+        return image
     }
 }
 #endif

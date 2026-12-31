@@ -9,15 +9,17 @@ struct RootView: View {
     private var artworkURL: URL? { store.current?.artwork.flatMap { store.address?.imageURL($0, pixels: 160) } }
 
     var body: some View {
-        Group {
+        ZStack {
             switch store.phase {
-            case .signedOut: SignInView()
+            case .signedOut: SignInView().transition(.opacity)
             case .connecting:
                 VStack(spacing: 12) { Spinner(); Text("Đang kết nối…").foregroundStyle(.secondary) }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background { Backdrop().ignoresSafeArea() }
-            case .ready, .offline: main
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background { Backdrop().ignoresSafeArea() }.transition(.opacity)
+            case .ready, .offline: main.transition(.opacity)
             }
         }
+        // mất kết nối rồi nối lại vẫn là cùng một màn
+        .animation(.easeInOut(duration: 0.35), value: store.phase == .offline ? .ready : store.phase)
         // đủ chỗ cho sidebar, danh sách và hàng đợi cùng lúc
         .frame(minWidth: 1000, maxWidth: .infinity, minHeight: 560, maxHeight: .infinity)
         .modifier(Dialogs())
@@ -75,7 +77,7 @@ struct RootView: View {
         .animation(.smooth(duration: 0.28), value: showSidebar)
         .animation(.smooth(duration: 0.28), value: showQueue)
         .overlay {
-            if store.showNowPlaying { NowPlayingPage().transition(.opacity.combined(with: .scale(scale: 1.03))) }
+            if store.showNowPlaying { NowPlayingPage().transition(Motion.reduced ? .opacity : .opacity.combined(with: .offset(y: 48))) }
         }
         .animation(.smooth(duration: 0.35), value: store.showNowPlaying)
     }
@@ -100,13 +102,9 @@ struct Header: View {
             Button("Quay lại", systemImage: "chevron.left") { store.back() }
                 .labelStyle(.iconOnly).buttonStyle(.pillCircle).disabled(store.history.isEmpty).help("Quay lại (⌘[)")
             Text(title).font(.system(size: 17, weight: .bold)).lineLimit(1).allowsHitTesting(false)
+                .contentTransition(.opacity).animation(Motion.page, value: title)
             Spacer(minLength: 8)
             search
-            Button("Hàng đợi", systemImage: "list.bullet") { store.showQueue.toggle() }
-                .labelStyle(.iconOnly).buttonStyle(.pillCircle)
-                .foregroundStyle(store.showQueue ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .help(store.showQueue ? "Ẩn hàng đợi (⌘U)" : "Hiện hàng đợi (⌘U)")
-                .accessibilityAddTraits(store.showQueue ? .isSelected : [])
             Button("Mini player", systemImage: "pip.enter") { store.openMini() }
                 .labelStyle(.iconOnly).buttonStyle(.pillCircle).help("Chuyển sang mini player (⇧⌘M)")
         }
@@ -119,18 +117,25 @@ struct Header: View {
     private var search: some View {
         @Bindable var store = store
         return HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            ZStack {
+                if store.searching { Spinner().scaleEffect(0.75).transition(.opacity.combined(with: .scale(scale: 0.6))) }
+                else { Image(systemName: "magnifyingglass").foregroundStyle(.secondary).transition(.opacity.combined(with: .scale(scale: 0.6))) }
+            }
+            .frame(width: 16)
             TextField("Tìm bài hát, album…", text: $store.query).textFieldStyle(.plain).focused($searching)
                 .onExitCommand { store.query = ""; searching = false }
             if !store.query.isEmpty {
                 Button("Xoá", systemImage: "xmark.circle.fill") { store.query = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
-        .padding(.horizontal, 12).frame(height: 34).frame(minWidth: 130, maxWidth: 230)
+        .padding(.horizontal, 12).frame(height: 34).frame(minWidth: 130, maxWidth: searching || !store.query.isEmpty ? 300 : 230)
         .glassEffect(.regular, in: .capsule)
         .overlay { Capsule().strokeBorder(.tint, lineWidth: 1.5).opacity(searching ? 0.8 : 0) }
         .contentShape(.capsule).onTapGesture { searching = true }
-        .animation(.snappy(duration: 0.15), value: searching)
+        .animation(.snappy(duration: 0.25), value: searching)
+        .animation(.snappy(duration: 0.2), value: store.query.isEmpty)
+        .animation(.snappy(duration: 0.2), value: store.searching)
     }
 
     private var title: String {
@@ -186,6 +191,7 @@ struct Sidebar: View {
     @AppStorage("sidebar.mine") private var showMine = true
     @AppStorage("sidebar.saved") private var showSaved = true
     @AppStorage("sidebar.system") private var showSystem = true
+    @Namespace private var space
 
     var body: some View {
         VStack(spacing: 0) {
@@ -208,6 +214,7 @@ struct Sidebar: View {
                 }
                 .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 16)
             }
+            .animation(.snappy(duration: 0.28), value: store.route)
             // không để danh sách cuộn đè lên ba nút cửa sổ
             .mask {
                 VStack(spacing: 0) {
@@ -231,7 +238,7 @@ struct Sidebar: View {
     }
 
     private func line(_ title: String, _ symbol: String, _ route: Route) -> some View {
-        SidebarRow(isOn: isOn(route)) { store.go(route) } label: {
+        SidebarRow(isOn: isOn(route), space: space) { store.go(route) } label: {
             Image(systemName: symbol).font(.system(size: 14, weight: .medium)).frame(width: 26).foregroundStyle(.tint)
             Text(title).lineLimit(1)
         }
@@ -262,7 +269,7 @@ struct Sidebar: View {
     }
 
     private func playlist(_ item: MediaItem) -> some View {
-        SidebarRow(isOn: isOn(.collection(item))) { store.go(.collection(item)) } label: {
+        SidebarRow(isOn: isOn(.collection(item)), space: space) { store.go(.collection(item)) } label: {
             Artwork(image: item.artwork, size: 26, symbol: "music.note.list", corner: 7, seed: item.name)
             Text(item.name).lineLimit(1)
             Spacer(minLength: 0)
@@ -277,6 +284,7 @@ struct Sidebar: View {
 
 private struct SidebarRow<Label: View>: View {
     let isOn: Bool
+    let space: Namespace.ID
     let action: () -> Void
     @ViewBuilder let label: Label
     @State private var hovering = false
@@ -287,10 +295,15 @@ private struct SidebarRow<Label: View>: View {
                 .fontWeight(isOn ? .semibold : .regular)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 7).frame(height: 34)
-                .background(isOn ? AnyShapeStyle(.tint.opacity(0.2)) : AnyShapeStyle(.primary.opacity(hovering ? 0.06 : 0)), in: .rect(cornerRadius: 11, style: .continuous))
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    // ô sáng trượt sang mục vừa chọn
+                    if isOn { shape.fill(.tint.opacity(0.2)).matchedGeometryEffect(id: "on", in: space) }
+                    else { shape.fill(.primary.opacity(hovering ? 0.06 : 0)).animation(Motion.hover, value: hovering) }
+                }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain).onHover { hovering = $0 }
+        .buttonStyle(PressStyle()).onHover { hovering = $0 }
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

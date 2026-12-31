@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0
+
+- Chuyển trang có hiệu ứng: trang mới trượt vào, quay lại thì trượt ngược; ô sáng ở thanh bên trượt theo mục đang chọn.
+- Đang tải thì hiện khung giữ chỗ thay cho vòng xoay, có dữ liệu thì các dòng và thẻ lần lượt hiện ra. Ảnh bìa mờ dần vào.
+- Tìm kiếm: ô tìm rộng ra khi gõ, kính lúp thành vòng xoay lúc đang tìm, kết quả cũ mờ đi trong lúc chờ kết quả mới.
+- Thả tim: trái tim nảy lên và bắn hạt. Bỏ thích trong trang Yêu thích thì dòng thu lại thay vì biến mất.
+- Màn Đang phát trượt lên, bìa lùi nhẹ khi tạm dừng; đổi bài thì bìa, tên bài và màu nền hoà dần sang bài mới.
+- Thanh âm lượng và thanh tua: rê chuột vào thì dày lên và hiện núm kéo, vùng bắt chuột rộng hơn nên dễ nắm.
+- Bên phải thanh phát gọn lại thành ba nút: hàng đợi, chọn loa, âm lượng. Bấm nút âm lượng thì hiện thanh kéo; icon đổi theo mức to nhỏ.
+- Nút và dòng có phản hồi khi rê chuột và bấm.
+- Bật "Giảm chuyển động" trong cài đặt macOS thì app chỉ mờ dần, không trượt hay nảy.
+- Cập nhật app không còn bị macOS hỏi mật khẩu Keychain. Riêng lần lên bản này còn hỏi một lần cuối, vì bản cũ chưa biết cách chuyển.
+- Sửa nền cửa sổ chớp xám khi đổi bài, và trang Tìm kiếm trống không hiện lời nhắc.
+
 ## 0.7.0
 
 - Tìm bài hát mà thư viện không có thì app tự tìm tiếp trên YouTube Music. Cần nối YouTube Music (tài khoản Premium) trong Music Assistant thì mới tìm và phát được trong app.

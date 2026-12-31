@@ -26,6 +26,49 @@ enum Credentials {
     }
 
     static func remove(for server: String) { SecItemDelete(query(server) as CFDictionary) }
+
+    // MARK: Chuyển token khi cập nhật
+
+    // Chứng chỉ tự tạo không có Team ID nên Keychain ghi nhớ quyền theo mã băm của từng bản: bản mới đọc mục do bản cũ tạo
+    // là macOS lại hỏi mật khẩu. Vì vậy bản cũ gọi bản mới chạy ngầm một lần để tự lưu token; token chỉ đi qua đường ống, không ra file.
+    static let adoptFlag = "--adopt-token"
+    private struct Handover: Codable { let server, token: String }
+
+    /// Phía bản cũ. Bản mới không xoá được mục của bản cũ nên phải xoá trước; bản mới lưu hỏng thì bản cũ lưu lại,
+    /// cùng lắm macOS hỏi mật khẩu một lần. Trả về true khi bản mới đã lưu xong.
+    static func handOver(_ token: String, for server: String, to executable: URL) async -> Bool {
+        remove(for: server)
+        if await give(token, for: server, to: executable) { return true }
+        try? save(token, for: server)
+        return false
+    }
+
+    private static func give(_ token: String, for server: String, to executable: URL) async -> Bool {
+        guard let data = try? JSONEncoder().encode(Handover(server: server, token: token)) else { return false }
+        let helper = Process(), pipe = Pipe()
+        helper.executableURL = executable
+        helper.arguments = [adoptFlag]
+        helper.standardInput = pipe
+        // bản mới thoát sớm thì chỉ báo lỗi ghi, không kéo app này chết theo
+        _ = fcntl(pipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do {
+            try helper.run()
+            try pipe.fileHandleForWriting.write(contentsOf: data)
+            try pipe.fileHandleForWriting.close()
+        } catch {
+            if helper.isRunning { helper.terminate() }
+            return false
+        }
+        for _ in 0..<100 where helper.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+        guard !helper.isRunning else { helper.terminate(); return false }
+        return helper.terminationStatus == 0
+    }
+
+    /// Phía bản mới: đọc token từ đầu vào chuẩn rồi lưu, để chính nó là chủ của mục trong Keychain.
+    static func adopt() -> Bool {
+        guard let data = try? FileHandle.standardInput.readToEnd(), let given = try? JSONDecoder().decode(Handover.self, from: data) else { return false }
+        return (try? save(given.token, for: given.server)) != nil
+    }
 }
 
 enum Saved {

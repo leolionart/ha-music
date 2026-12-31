@@ -4,13 +4,19 @@ import SwiftUI
 /// Thanh phát bằng kính nổi trên nội dung, danh sách cuộn bên dưới nó.
 struct PlayerBar: View {
     @Environment(Store.self) private var store
+    @State private var showVolume = false
+    @State private var size = CGSize(width: 800, height: 62)
+    /// Vị trí nút và bảng âm lượng trong cửa sổ; bấm ra ngoài hai chỗ này thì đóng bảng.
+    @State private var volumeButton = CGRect.zero
+    @State private var volumePanel = CGRect.zero
 
     var body: some View {
-        HStack(spacing: 16) {
-            Transport(compact: true)
+        HStack(spacing: 14) {
+            // mở hàng đợi ở cửa sổ nhỏ: nhường chỗ cho tên bài và timeline, trộn và lặp vẫn có ở màn Đang phát
+            Transport(compact: true, modes: size.width >= 520)
             HStack(spacing: 12) {
                 Button { store.showNowPlaying = true } label: { GlowArtwork(image: store.current?.artwork, size: 44, strength: 0.7) }
-                    .buttonStyle(.plain).help("Mở màn Đang phát").accessibilityLabel("Mở màn Đang phát").disabled(store.current == nil)
+                    .buttonStyle(PressStyle(scale: 0.92)).help("Mở màn Đang phát").accessibilityLabel("Mở màn Đang phát").disabled(store.current == nil)
                     .rightClickMenu { store.current?.media.map { store.menu(for: $0) } ?? [] }
                 VStack(spacing: 3) {
                     HStack(spacing: 6) {
@@ -21,20 +27,91 @@ struct PlayerBar: View {
                     Scrubber(inline: true)
                 }
             }
-            .frame(minWidth: 200, maxWidth: 520)
+            .frame(minWidth: 150, maxWidth: .infinity)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    PlayerPicker().frame(maxWidth: 150)
-                    if store.player?.volume != nil { VolumeSlider().frame(width: 90) }
-                }
-                PlayerPicker().frame(width: 130)
-                PlayerPicker(iconOnly: true)
+                BarActions(spacing: 12, showVolume: $showVolume, volumeButton: $volumeButton)
+                BarActions(showVolume: $showVolume, volumeButton: $volumeButton)
             }
+            .layoutPriority(1)
         }
         .padding(.horizontal, 18).padding(.vertical, 9)
         .glassEffect(.regular, in: .rect(cornerRadius: 26, style: .continuous))
         .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .overlay(alignment: .bottomTrailing) {
+            if showVolume {
+                VolumePanel()
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { volumePanel = $0 }
+                    .onKeys { if $0.keyCode == 53 { showVolume = false; return true } else { return false } }
+                    .onClicks { point in
+                        if !volumePanel.insetBy(dx: -8, dy: -8).contains(point), !volumeButton.contains(point) { showVolume = false }
+                    }
+                    .padding(.bottom, size.height + 8)
+                    .transition(Motion.reduced ? .opacity : .opacity.combined(with: .scale(scale: 0.9, anchor: .bottomTrailing)))
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: showVolume)
+        .onChange(of: store.player?.volume == nil) { showVolume = false }
         .padding(.horizontal, 18).padding(.bottom, 16).padding(.top, 6)
+    }
+}
+
+/// Các nút bên phải thanh phát. Âm lượng nằm ngoài cùng để bảng của nó mở ngay phía trên.
+private struct BarActions: View {
+    @Environment(Store.self) private var store
+    var spacing: CGFloat = 0
+    @Binding var showVolume: Bool
+    @Binding var volumeButton: CGRect
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            Button { store.showQueue.toggle() } label: { icon("list.bullet") }
+                .foregroundStyle(store.showQueue ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .help(store.showQueue ? "Ẩn hàng đợi (⌘U)" : "Hiện hàng đợi (⌘U)")
+                .accessibilityLabel("Hàng đợi").accessibilityAddTraits(store.showQueue ? .isSelected : [])
+            PlayerPicker(iconOnly: true)
+            let volume = store.player?.volume
+            Button { showVolume.toggle() } label: {
+                let symbol = Self.speaker(volume ?? 0)
+                Image(systemName: symbol).contentTransition(.symbolEffect(.replace)).animation(.snappy(duration: 0.2), value: symbol)
+                    // các hình rộng khác nhau: neo mép trái để thân loa đứng yên
+                    .frame(width: 26, height: 26, alignment: .leading).contentShape(.rect)
+            }
+            .foregroundStyle(showVolume ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            .disabled(volume == nil).help("Âm lượng (⌘↑ / ⌘↓)")
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { volumeButton = $0 }
+            .accessibilityLabel("Âm lượng").accessibilityValue("\(Int(volume ?? 0)) phần trăm")
+            .accessibilityAdjustableAction { store.setVolume((volume ?? 0) + ($0 == .increment ? 5 : -5)) }
+        }
+        .font(.system(size: 15)).buttonStyle(PressStyle(scale: 0.82))
+    }
+
+    private static func speaker(_ volume: Double) -> String {
+        switch volume {
+        case ..<1: "speaker.slash.fill"
+        case ..<34: "speaker.wave.1.fill"
+        case ..<67: "speaker.wave.2.fill"
+        default: "speaker.wave.3.fill"
+        }
+    }
+
+    private func icon(_ name: String) -> some View { Image(systemName: name).frame(width: 26, height: 26).contentShape(.rect) }
+}
+
+/// Thanh chỉnh âm nổi phía trên nút âm lượng.
+private struct VolumePanel: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VolumeSlider()
+            Text("\(Int(store.player?.volume ?? 0))%").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                .frame(width: 34, alignment: .trailing).accessibilityHidden(true)
+        }
+        .padding(.leading, 18).padding(.trailing, 14).frame(width: 220, height: 40)
+        .glassEffect(.regular, in: .capsule)
+        .shadow(color: .black.opacity(0.16), radius: 14, y: 5)
+        .contentShape(.capsule)
     }
 }
 
@@ -49,6 +126,7 @@ struct SongText: View {
             Text(store.phase == .offline ? "Mất kết nối, đang thử lại…" : store.current?.media?.artistLine ?? "")
                 .font(.system(size: store.theme.fontSize - 2)).foregroundStyle(.secondary).lineLimit(1)
         }
+        .contentTransition(.opacity).animation(.easeInOut(duration: 0.3), value: store.current?.id)
         .help(store.current?.title ?? "")
     }
 }
@@ -105,6 +183,9 @@ struct NowPlayingPage: View {
             VStack(spacing: 26) {
                 Spacer(minLength: 30)
                 GlowArtwork(image: store.current?.artwork, size: size, strength: 1.2)
+                    // tạm dừng thì bìa lùi lại một chút
+                    .scaleEffect(store.isPlaying || Motion.reduced ? 1 : 0.92)
+                    .animation(.spring(duration: 0.5, bounce: 0.3), value: store.isPlaying)
                 VStack(spacing: 5) {
                     Text(title).font(.system(size: 24, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
                         .fixedSize(horizontal: false, vertical: true)
@@ -113,6 +194,7 @@ struct NowPlayingPage: View {
                 }
                 .multilineTextAlignment(.center)
                 .frame(width: min(max(size * 1.3, 440), geo.size.width - 60))
+                .contentTransition(.opacity).animation(.easeInOut(duration: 0.3), value: store.current?.id)
                 .help(title)
                 VStack(spacing: 14) {
                     Scrubber()
@@ -162,17 +244,23 @@ struct NowPlaying: View {
 struct Transport: View {
     @Environment(Store.self) private var store
     var compact = false
+    /// Hiện nút trộn và lặp.
+    var modes = true
 
     var body: some View {
         let queue = store.queue
         HStack(spacing: compact ? 4 : 14) {
-            icon("shuffle", "Trộn bài", active: queue?.shuffle == true && queue?.isRadio != true) { store.toggleShuffle() }
-                .disabled(queue?.isRadio == true)
+            if modes {
+                icon("shuffle", "Trộn bài", active: queue?.shuffle == true && queue?.isRadio != true) { store.toggleShuffle() }
+                    .disabled(queue?.isRadio == true)
+            }
             icon("backward.fill", "Bài trước", size: compact ? 14 : 20) { store.previous() }
             icon(store.isPlaying ? "pause.fill" : "play.fill", store.isPlaying ? "Tạm dừng" : "Phát", size: compact ? 21 : 32) { store.playPause() }
             icon("forward.fill", "Bài kế", size: compact ? 14 : 20) { store.next() }
-            icon(queue?.repeatMode == "one" ? "repeat.1" : "repeat", "Lặp lại", active: (queue?.repeatMode ?? "off") != "off") { store.cycleRepeat() }
-                .disabled(queue?.isRadio == true)
+            if modes {
+                icon(queue?.repeatMode == "one" ? "repeat.1" : "repeat", "Lặp lại", active: (queue?.repeatMode ?? "off") != "off") { store.cycleRepeat() }
+                    .disabled(queue?.isRadio == true)
+            }
         }
         .disabled(store.phase != .ready || store.player == nil)
     }
@@ -184,7 +272,7 @@ struct Transport: View {
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: max(28, size * 1.5), height: max(28, size * 1.3)).contentShape(.rect)
         }
-        .buttonStyle(.plain).help(label).accessibilityLabel(label)
+        .buttonStyle(PressStyle(scale: 0.82)).help(label).accessibilityLabel(label)
     }
 }
 
@@ -201,21 +289,16 @@ struct Scrubber: View {
             let position = dragging ?? progress.position(at: max(context.date, progress.at), duration: duration)
             HStack(spacing: 6) {
                 Text(clock(position)).frame(width: inline ? 32 : 44, alignment: .leading)
-                GeometryReader { geo in
-                    let fraction = duration > 0 ? position / duration : 0
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.primary.opacity(0.14))
-                        Capsule().fill(.tint).frame(width: geo.size.width * fraction)
-                    }
-                    .frame(height: inline ? 4 : 6).frame(maxHeight: .infinity).contentShape(.rect)
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { if duration > 0 { dragging = min(max($0.location.x / geo.size.width, 0), 1) * duration } }
-                        .onEnded { _ in
-                            if let dragging { store.seek(to: dragging) }
-                            dragging = nil
-                        })
+                // ở thanh phát chỉ nới xuống dưới, phía trên là nút tim
+                KnobTrack(fraction: duration > 0 ? position / duration : 0, thickness: inline ? 4 : 6, knob: inline ? 13 : 16,
+                          reach: EdgeInsets(top: inline ? 1 : 6, leading: 6, bottom: inline ? 9 : 6, trailing: 6)) {
+                    dragging = $0 * duration
+                } ended: {
+                    if let dragging { store.seek(to: dragging) }
+                    dragging = nil
                 }
-                .frame(height: inline ? 10 : 16)
+                .disabled(duration <= 0)
+                .frame(height: inline ? 12 : 18)
                 Text(clock(duration)).frame(width: inline ? 32 : 44, alignment: .trailing)
             }
             .font(.system(size: inline ? 10 : 11)).monospacedDigit().foregroundStyle(.secondary)
@@ -242,14 +325,14 @@ struct PlayerPicker: View {
     var body: some View {
         MenuButton { store.playerMenu() } label: {
             HStack(spacing: 6) {
-                Image(systemName: store.player.map(store.isLocal) == true ? "laptopcomputer" : "hifispeaker.fill")
+                Image(systemName: store.player.map(store.isLocal) == true ? "laptopcomputer" : "hifispeaker.fill").frame(minWidth: 26)
                 if !iconOnly { Text(store.player.map(store.label) ?? "Chọn loa").lineLimit(1) }
             }
-            .frame(minWidth: 26, minHeight: 26).contentShape(.rect)
+            .frame(minHeight: 26).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: iconOnly, vertical: true)
-        .help("Chọn loa").accessibilityLabel("Chọn loa, đang chọn \(store.player.map(store.label) ?? "chưa có")")
+        .help("Chọn loa, đang chọn \(store.player.map(store.label) ?? "chưa có")").accessibilityLabel("Chọn loa, đang chọn \(store.player.map(store.label) ?? "chưa có")")
     }
 }
 

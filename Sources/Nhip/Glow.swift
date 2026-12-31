@@ -112,9 +112,11 @@ struct Backdrop: View {
                 .opacity(min(store.theme.glow * strength * (scheme == .dark ? 0.55 : 0.4), 1))
                 .id(palette.key)
                 .transition(.opacity)
+                // nền đang mờ đi bị SwiftUI đẩy xuống đáy, dưới lớp kính, làm cửa sổ chớp xám khi đổi bài
+                .zIndex(1)
             }
             // giữ chữ luôn đọc được trên mọi màu bìa
-            if scheme == .dark { Color.black.opacity(0.28) } else { Color.white.opacity(0.42) }
+            (scheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.42)).zIndex(2)
         }
         .accessibilityHidden(true)
     }
@@ -134,7 +136,7 @@ struct GlowArtwork: View {
     private var url: URL? { image.flatMap { store.address?.imageURL($0, pixels: 160) } }
 
     var body: some View {
-        Artwork(image: image, size: size, symbol: symbol, corner: max(store.theme.cornerRadius, size * 0.06))
+        Artwork(image: image, size: size, symbol: symbol, corner: max(store.theme.cornerRadius, size * 0.06), keepsOld: true)
             .shadow(color: .black.opacity(0.25), radius: size * 0.05, y: size * 0.03)
             .background {
                 if let palette {
@@ -144,7 +146,7 @@ struct GlowArtwork: View {
                         .opacity(min(store.theme.glow * strength, 1))
                         .offset(y: size * 0.03)
                         .allowsHitTesting(false)
-                        .transition(.opacity)
+                        .id(palette.key).transition(.opacity)
                 }
             }
             .task(id: url) {
