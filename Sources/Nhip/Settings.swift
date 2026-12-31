@@ -49,6 +49,11 @@ enum Saved {
         get { UserDefaults.standard.bool(forKey: "local.offered") }
         set { UserDefaults.standard.set(newValue, forKey: "local.offered") }
     }
+    /// Lần gần nhất app nhờ server quét bài mới.
+    static var scannedAt: Date {
+        get { Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "scanned.at")) }
+        set { UserDefaults.standard.set(newValue.timeIntervalSince1970, forKey: "scanned.at") }
+    }
     static var player: String? {
         get { UserDefaults.standard.string(forKey: "player") }
         set { UserDefaults.standard.set(newValue, forKey: "player") }

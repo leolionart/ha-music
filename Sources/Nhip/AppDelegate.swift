@@ -38,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var keys: Any?
     private var mediaKeys: MediaKeys?
 
+    func applicationDidBecomeActive(_ notification: Notification) { store.scanIfStale() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
         if Preview.isRequested {

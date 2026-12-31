@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Nút "Quét bài mới" trên trang Bài hát, Album, Nghệ sĩ, Playlist: tìm bài vừa tải ngay, báo có thêm bao nhiêu bài.
+- Tự quét nguồn file khi mở hoặc quay lại app, cách nhau ít nhất một giờ. Quét xong thì danh sách đang mở tự hiện bài mới.
+- Trang Bài hát và Yêu thích có cột "Ngày thêm" và "Nghe gần nhất", bấm tên cột để sắp xếp.
+
 ## 0.5.0
 
 - Xoá bài hát: bấm chuột phải, chọn "Xoá bài hát…". Bài biến mất khỏi thư viện, các playlist của bạn và radio.

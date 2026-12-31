@@ -63,8 +63,12 @@ public struct MediaItem: Decodable, Hashable, Sendable {
     public let aliases: [String]
     /// Bản chất lượng cao nhất đang nghe được, chỉ có khi là nhạc không nén mất dữ liệu.
     public let bestFormat: AudioFormat?
+    /// Ngày vào thư viện và lần nghe gần nhất. Server chỉ trả đủ trong bản đầy đủ của mục thư viện.
+    public let addedAt: Date?
+    public let playedAt: Date?
 
     enum CodingKeys: String, CodingKey {
+        case addedAt = "date_added", playedAt = "last_played"
         case itemId = "item_id", provider, name, mediaType = "media_type", uri, version, favorite, duration
         case year, owner, isEditable = "is_editable", position, isDynamic = "is_dynamic", artists, album, image, metadata
         case mappings = "provider_mappings"
@@ -98,6 +102,8 @@ public struct MediaItem: Decodable, Hashable, Sendable {
         artwork = (try? c.decode(ItemImage.self, forKey: .image))
             ?? (try? c.decode(ItemMetadata.self, forKey: .metadata))?.images?.first
             ?? album?.image ?? album?.metadata?.images?.first
+        addedAt = (try? c.decode(String.self, forKey: .addedAt)).flatMap { try? Date($0, strategy: .iso8601) }
+        playedAt = (try? c.decode(Double.self, forKey: .playedAt)).flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil }
         var aliases = [uri]
         let mappings = (try? c.decode([Lossy<Mapping>].self, forKey: .mappings))?.compactMap(\.value) ?? []
         bestFormat = mediaType == "track" ? mappings.filter { $0.available != false }.compactMap(\.audio_format).filter { $0.quality != nil }

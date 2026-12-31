@@ -184,10 +184,25 @@ public final class Client {
 
     public func library(_ kind: MediaKind, favorite: Bool? = nil, filter: LibraryFilter = LibraryFilter(), offset: Int = 0) async throws -> [MediaItem] {
         var args: [String: Any] = ["limit": Self.pageSize, "offset": offset, "order_by": filter.sort.rawValue]
+        // bản rút gọn không có ngày thêm và lần nghe gần nhất
+        if kind == .track { args["summary"] = false }
         if let favorite { args["favorite"] = favorite }
         if filter.playedOnly { args["played_only"] = true }
         if let genre = filter.genre.flatMap({ Int($0) }) { args["genre"] = [genre] }
         return try await list("music/\(kind.path)/library_items", args, of: MediaItem.self)
+    }
+
+    private struct Source: Decodable, Sendable { let instance_id: String; let type: String?; let is_streaming_provider: Bool? }
+
+    /// Bảo server tìm bài mới; xong thì server bắn `music_sync_completed`. Tự server chỉ quét file 12 giờ một lần.
+    /// `localOnly` bỏ qua dịch vụ trực tuyến, và chỉ xin một loại vì nguồn file luôn quét hết trong một lượt.
+    /// Trả về false nếu không có nguồn nào để quét.
+    public func scan(localOnly: Bool) async throws -> Bool {
+        guard localOnly else { try await run("music/sync"); return true }
+        let sources = try await list("providers", of: Source.self).filter { $0.type == "music" && $0.is_streaming_provider == false && $0.instance_id != "builtin" }
+        guard !sources.isEmpty else { return false }
+        try await run("music/sync", ["media_types": ["track"], "providers": sources.map(\.instance_id)])
+        return true
     }
 
     public func tracks(in item: MediaItem, offset: Int = 0) async throws -> [MediaItem] {

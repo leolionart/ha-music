@@ -265,6 +265,19 @@ private let env = ProcessInfo.processInfo.environment
         try await client.removeFromLibrary(genre)
     }
 
+    @Test func scanAnnouncesCompletionAndDatesArePresent() async throws {
+        let client = try await connect()
+        defer { client.close() }
+        var finished = false
+        client.onEvent = { if $0.name == "music_sync_completed" { finished = true } }
+        #expect(try await client.scan(localOnly: true))
+        for _ in 0..<200 where !finished { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(finished)
+        let songs = try await client.library(.track, filter: LibraryFilter(sort: .recent))
+        #expect(songs.allSatisfy { $0.addedAt != nil })
+        #expect(songs.first?.playedAt != nil)
+    }
+
     /// Bài và playlist đã xoá phải ở yên trong mục Đã xoá sau khi server quét lại, và khôi phục được.
     @Test func erasedStaysErasedAfterSync() async throws {
         let client = try await connect()

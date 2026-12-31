@@ -22,6 +22,7 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 - Xoá bài hát và playlist không muốn nghe, quét lại thư viện không quay về; khôi phục được
 - Phím media trên bàn phím, tai nghe và Control Center điều khiển được cả khi đang ở app khác
 - Lọc theo thể loại, sắp xếp theo tên, mới thêm, mới nghe, nghe nhiều; app nhớ lựa chọn của từng trang
+- Quét bài mới tải ngay trong app, app cũng tự quét nguồn file khi mở hoặc quay lại; cột ngày thêm và lần nghe gần nhất
 - Radio theo bài, album, nghệ sĩ, playlist hay thể loại, lưu lại được trong mục Radio; danh sách bài cùng style với bài đang phát; hết hàng đợi thì tự phát tiếp
 - Playlist có ảnh minh hoạ, chia nhóm: của tôi, đã lưu từ dịch vụ, mặc định (có ổ khoá, không xoá được)
 - Icon chất lượng: vòng sóng viền là Lossless, vàng đặc là Hi-Res, rê chuột để xem định dạng

@@ -34,6 +34,7 @@ enum Preview {
                 if env["NHIP_LOCAL"] != nil { try await local(store, window, folder); exit(0) }
                 if env["NHIP_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
                 if env["NHIP_MEDIA"] != nil { try await media(store); exit(0) }
+                if env["NHIP_SCAN"] != nil { try await scan(store, window, folder); exit(0) }
                 if env["NHIP_ERASE"] != nil { try await erase(store, window, folder); exit(0) }
                 if env["NHIP_STYLE"] != nil { try await style(store, window, folder); exit(0) }
                 if env["NHIP_README"] != nil { return try await readme(store, window, folder) }
@@ -426,6 +427,35 @@ enum Preview {
         store.updateStep = .reopening
         print("gọi thoát"); fflush(stdout)
         NSApp.quitFromTask()
+    }
+
+    /// NHIP_SCAN=<file .mp3.off trong thư mục nhạc của server thử>: đổi tên thành .mp3 rồi quét, danh sách phải tự hiện bài mới.
+    /// Bài phải có tên riêng, trùng với bài có sẵn thì server gộp làm một.
+    private static func scan(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        let off = URL(filePath: ProcessInfo.processInfo.environment["NHIP_SCAN"]!), file = off.deletingPathExtension()
+        var filter = LibraryFilter.saved(.track)
+        filter.sort = .added
+        store.go(.library(.radio))
+        filter.save(.track)
+        store.go(.library(.track))
+        try await shot(window, folder, "50-truoc-quet")
+        try FileManager.default.moveItem(at: off, to: file)
+        store.scan()
+        try await Task.sleep(for: .milliseconds(200))
+        print(store.scanning ? "đạt:" : "HỎNG:", "báo đang quét")
+        for _ in 0..<300 where store.scanning { try await Task.sleep(for: .milliseconds(100)) }
+        print(!store.scanning && store.libraryScans > 0 ? "đạt:" : "HỎNG:", "quét xong")
+        try await shot(window, folder, "51-sau-quet")
+        print(store.message == "Có thêm 1 bài mới." ? "đạt:" : "HỎNG:", "báo số bài mới", store.message ?? "")
+        filter.sort = .recent
+        filter.save(.track)
+        store.go(.library(.radio)); try await Task.sleep(for: .milliseconds(300)); store.go(.library(.track))
+        window.setContentSize(NSSize(width: 1300, height: 760))
+        try await shot(window, folder, "52-rong")
+        window.setContentSize(NSSize(width: 760, height: 600))
+        try await shot(window, folder, "53-hep")
+        try FileManager.default.moveItem(at: file, to: off)
+        LibraryFilter().save(.track)
     }
 
     /// NHIP_ERASE=1: xoá một bài và một playlist từ file, xem mục Đã xoá, khôi phục.

@@ -29,6 +29,14 @@ final class Store {
     private(set) var genres: [MediaItem] = []
     /// Tăng mỗi lần gắn thể loại, để trang đang mở tải lại.
     var tagEdits = 0
+    /// Tăng mỗi lần server quét xong thư viện.
+    private(set) var libraryScans = 0
+    private(set) var scanning = false
+    /// Các bài mới thêm nhất trước khi quét, chỉ có khi người dùng tự bấm quét. Không so tổng số bài, vì cùng lúc có thể có bài bị xoá.
+    @ObservationIgnored private var newestBefore: Set<String>?
+    @ObservationIgnored private var scanTimeout: Task<Void, Never>?
+    /// Lần nghe mới hơn dữ liệu đã tải, theo uri.
+    private var played: [String: Date] = [:]
     /// Trạng thái thích mới hơn dữ liệu đã tải, theo uri.
     private(set) var likes: [String: Bool] = [:]
     /// Trạng thái đã xoá mới hơn dữ liệu đã tải, theo uri.
@@ -80,6 +88,62 @@ final class Store {
         #else
         false
         #endif
+    }
+
+    func lastPlayed(_ item: MediaItem) -> Date? {
+        (played.isEmpty ? nil : item.aliases.lazy.compactMap { self.played[$0] }.first) ?? item.playedAt
+    }
+
+    // MARK: Quét thư viện
+
+    /// Người dùng bấm quét: hỏi mọi nguồn nhạc, rồi báo có thêm bao nhiêu bài.
+    func scan() {
+        guard !scanning else { return }
+        setScanning(true)
+        show("Đang tìm bài mới…", seconds: 600)
+        Task {
+            do {
+                guard let client else { throw URLError(.notConnectedToInternet) }
+                newestBefore = Set(try await client.library(.track, filter: LibraryFilter(sort: .added)).map(\.uri))
+                _ = try await client.scan(localOnly: false)
+                Saved.scannedAt = .now
+            } catch {
+                setScanning(false)
+                show((error as? URLError)?.code == .notConnectedToInternet ? "Chưa kết nối được server." : error.localizedDescription)
+            }
+        }
+    }
+
+    /// Tự quét khi mở hoặc quay lại app, cách nhau ít nhất một giờ và chỉ nguồn file, để không bắt server làm nhiều.
+    func scanIfStale() {
+        guard phase == .ready, !scanning, !Self.isTesting, Saved.scannedAt.distance(to: .now) > 3600 else { return }
+        Saved.scannedAt = .now
+        // tài khoản không có quyền quét thì server vẫn quét theo lịch riêng
+        Task { _ = try? await client?.scan(localOnly: true) }
+    }
+
+    private func setScanning(_ on: Bool) {
+        scanning = on
+        scanTimeout?.cancel()
+        guard on else { newestBefore = nil; return }
+        scanTimeout = Task {
+            try? await Task.sleep(for: .seconds(600))
+            if !Task.isCancelled { setScanning(false); show("Server vẫn đang quét, bài mới sẽ tự hiện khi xong.") }
+        }
+    }
+
+    private func scanFinished() {
+        libraryScans += 1
+        reloadPlaylists()
+        reloadGenres()
+        guard scanning else { return }
+        let before = newestBefore
+        setScanning(false)
+        Task {
+            guard let before, let now = try? await client?.library(.track, filter: LibraryFilter(sort: .added)) else { return show("Đã quét xong.") }
+            let new = now.prefix { !before.contains($0.uri) }.count
+            show(new > 0 ? "Có thêm \(new) bài mới." : "Đã quét xong, không có bài mới.")
+        }
     }
 
     // MARK: Trạng thái đang phát
@@ -197,10 +261,11 @@ final class Store {
         async let playlists = client.library(.playlist)
         self.players = Self.sorted(try await players)
         self.queues = Dictionary(try await queues.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-        likes = [:]; erased = [:]
+        likes = [:]; erased = [:]; played = [:]
         self.playlists = try await playlists.filter { !isErased($0) }
         client.onClose = { [weak self] _ in
             guard let self, self.client === client else { return }
+            self.setScanning(false)
             self.client = nil
             self.scheduleRetry()
         }
@@ -215,6 +280,7 @@ final class Store {
             let token = token
             Task { await local.start(address: address, token: token) }
         }
+        scanIfStale()
     }
 
     private static func sorted(_ list: [Player]) -> [Player] {
@@ -269,6 +335,10 @@ final class Store {
             progress = Progress(elapsed: elapsed, at: .now, running: isPlaying)
         case "queue_items_updated":
             if showQueue, event.objectId == queue?.id { reloadQueue() }
+        case "music_sync_completed":
+            scanFinished()
+        case "media_item_played":
+            if let uri = event.objectId { played[uri] = .now }
         case "favorite_updated":
             guard let update = event.decode(FavoriteUpdate.self),
                   likes[update.uri] != (update.favorite == true) || erased[update.uri] != (update.favorite == false) else { return }

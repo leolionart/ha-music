@@ -35,6 +35,21 @@ final class Pager {
         await load(replacing: true)
     }
 
+    /// Tải lại đúng số trang đang có, giữ nguyên chỗ đang cuộn.
+    func refresh() async {
+        guard let fetch, !loading else { return }
+        let mine = generation
+        var fresh: [MediaItem] = [], last = false
+        repeat {
+            guard let page = try? await fetch(fresh.count), mine == generation else { return }
+            fresh += page
+            last = page.count < Client.pageSize
+        } while !last && fresh.count < items.count
+        guard !loading else { return }
+        items = fresh
+        done = last
+    }
+
     func more() async { if !done, !loading, error == nil { await load(replacing: false) } }
 
     private func load(replacing: Bool) async {
@@ -64,6 +79,7 @@ struct LibraryPage: View {
     @State private var radios: [MediaItem] = []
     @State private var filter: LibraryFilter
     @State private var erased = false
+    @State private var width: CGFloat = 0
 
     init(kind: MediaKind, favorite: Bool) {
         self.kind = kind
@@ -76,7 +92,10 @@ struct LibraryPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if kind == .track {
-                TrackList(tracks: shown, container: nil, header: AnyView(topBar)) { await pager.more() }
+                TrackList(tracks: shown, container: nil, header: AnyView(VStack(spacing: 0) {
+                    topBar
+                    if width >= 620, !shown.isEmpty { DateHeader(filter: $filter) }
+                }), dates: width >= 620, wide: width >= 900) { await pager.more() }
             } else {
                 CardGrid(items: shown, header: AnyView(cardHeader)) { await pager.more() }
             }
@@ -94,13 +113,25 @@ struct LibraryPage: View {
             if let list, !Task.isCancelled { radios = list.filter(\.isSavedRadio) }
         }
         .onChange(of: filter) { filter.save(kind) }
+        .onChange(of: store.libraryScans) { Task { await pager.refresh() } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         #if DEBUG
         .onChange(of: Preview.erased) { erased = Preview.erased }
         #endif
     }
 
     private var filterBar: some View {
-        FilterButton(kind: kind, filter: $filter, erased: !favorite && store.canErase && (kind == .track || kind == .playlist) ? $erased : nil).padding(.horizontal, 8).padding(.vertical, 8)
+        HStack(spacing: 8) {
+            FilterButton(kind: kind, filter: $filter, erased: !favorite && store.canErase && (kind == .track || kind == .playlist) ? $erased : nil)
+            if !favorite, kind != .radio {
+                Button { store.scan() } label: {
+                    if store.scanning { Spinner() } else { Label("Quét bài mới", systemImage: "arrow.clockwise") }
+                }
+                .buttonStyle(.pill).disabled(store.scanning).help("Bảo server tìm bài mới ngay")
+                .accessibilityLabel(store.scanning ? "Đang quét bài mới" : "Quét bài mới")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 8)
     }
 
     /// Đủ chỗ thì các thẻ của Yêu thích nằm cùng hàng với ô lọc, chật thì xuống hàng.
@@ -111,7 +142,7 @@ struct LibraryPage: View {
                 HStack(spacing: 0) { tabs.padding(.leading, 8); Spacer(minLength: 8); filterBar }
                 VStack(alignment: .leading, spacing: 0) { tabs.padding(.leading, 8).padding(.top, 4); filterBar }
             }
-        } else { filterBar }
+        } else { HStack(spacing: 0) { filterBar; Spacer(minLength: 0) } }
     }
 
     private var cardHeader: some View {
@@ -348,6 +379,9 @@ struct TrackList: View {
     var header: AnyView?
     /// Khác nil là đang sửa playlist: bấm để chọn, kéo để sắp xếp.
     var picked: Binding<Set<Int>>?
+    /// Hiện ngày thêm và lần nghe gần nhất; khi đó cột album chỉ còn chỗ nếu cửa sổ rộng.
+    var dates = false
+    var wide = true
     let more: () async -> Void
 
     var body: some View {
@@ -377,7 +411,7 @@ struct TrackList: View {
             PickRow(item: track, isPicked: picked.wrappedValue.contains(position))
                 .onTapGesture { picked.wrappedValue.formSymmetricDifference([position]) }
         } else {
-            ItemRow(item: track, showsAlbum: store.theme.showAlbumColumn && container?.kind != .album,
+            ItemRow(item: track, showsAlbum: store.theme.showAlbumColumn && container?.kind != .album && (wide || !dates), dates: dates,
                     playlist: container?.isMyPlaylist == true ? container : nil, count: tracks.count) {
                 store.play(track, at: index, of: tracks, in: container)
             }
@@ -432,6 +466,7 @@ struct ItemRow: View {
     @Environment(Store.self) private var store
     let item: MediaItem
     let showsAlbum: Bool
+    var dates = false
     var playlist: MediaItem?
     var count = 0
     let open: () -> Void
@@ -472,6 +507,10 @@ struct ItemRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            if dates {
+                DateText(date: item.addedAt, empty: "")
+                DateText(date: store.lastPlayed(item), empty: "Chưa nghe")
+            }
             LikeButton(item: item).opacity(hovering || store.isLiked(item) ? 1 : 0.3)
             if let duration = item.duration, duration > 0 {
                 Text(clock(duration)).monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
@@ -483,6 +522,51 @@ struct ItemRow: View {
                     in: .rect(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
         .rightClickMenu { store.menu(for: item, in: playlist, count: count) }
+    }
+}
+
+private let dateWidth: CGFloat = 84
+
+struct DateText: View {
+    let date: Date?
+    let empty: String
+
+    var body: some View {
+        Text(date.map(Self.short) ?? empty).monospacedDigit().lineLimit(1)
+            .foregroundStyle(date == nil ? .tertiary : .secondary).frame(width: dateWidth, alignment: .leading)
+            .help(date.map { $0.formatted(.dateTime.day().month().year().hour().minute().locale(Locale(identifier: "vi"))) } ?? "")
+    }
+
+    static func short(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Hôm nay" }
+        if Calendar.current.isDateInYesterday(date) { return "Hôm qua" }
+        let c = Calendar(identifier: .gregorian).dateComponents([.day, .month, .year], from: date)
+        return String(format: "%02d/%02d/%02d", c.day!, c.month!, c.year! % 100)
+    }
+}
+
+/// Tên hai cột ngày, bấm để sắp xếp theo cột đó.
+struct DateHeader: View {
+    @Binding var filter: LibraryFilter
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Spacer(minLength: 0)
+            title("Ngày thêm", .added)
+            title("Nghe gần nhất", .recent)
+            // chừa chỗ nút tim và thời lượng cho thẳng cột
+            Color.clear.frame(width: 26 + 12 + 48, height: 1)
+        }
+        .padding(.horizontal, 8).padding(.bottom, 4)
+    }
+
+    private func title(_ text: String, _ sort: LibraryFilter.Sort) -> some View {
+        let on = filter.sort == sort
+        return Button { filter.sort = sort } label: {
+            Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1).fixedSize()
+                .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: dateWidth, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain).help("Sắp xếp theo \(text.lowercased())").accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
