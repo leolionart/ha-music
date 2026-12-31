@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Sửa nút ẩn thanh bên bấm không ăn.
+- Viền focus chỉ hiện khi dùng phím Tab, không tự hiện lúc mở app.
+
 ## 0.2.0
 
 - Phát nhạc ngay trên Mac: chọn loa "Máy này". PCM 24-bit không nén, đúng tần số gốc của bài.

@@ -54,7 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         openWindow()
         NSApp.activate()
         observeStatusItem()
-        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
+            let focus = event.type == .keyDown && (event.keyCode == 48 || self?.store.keyboardFocus == true)
+            if self?.store.keyboardFocus != focus { self?.store.keyboardFocus = focus }
+            guard event.type == .keyDown else { return event }
             // phím cách để phát/tạm dừng, trừ khi đang gõ chữ
             guard let self, event.keyCode == 49, event.window === self.window || event.window === self.mini,
                   event.modifierFlags.intersection([.command, .option, .control]).isEmpty,

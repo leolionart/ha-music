@@ -100,6 +100,31 @@ enum Preview {
         }
     }
 
+    /// NHIP_SAMPLE=1 NHIP_SIDEBAR=1: bấm nút ẩn rồi hiện thanh bên, chụp viền focus lúc mở app và khi dùng Tab.
+    private static func sidebar(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        let height = window.contentView!.bounds.size.height
+        func click(_ x: CGFloat) async throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: height - 29), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+            }
+            try await Task.sleep(for: .seconds(1))
+        }
+        UserDefaults.standard.removeObject(forKey: "sidebar.shown")
+        try await Task.sleep(for: .milliseconds(500))
+        func shown() -> Bool { UserDefaults.standard.object(forKey: "sidebar.shown") as? Bool ?? true }
+        window.selectNextKeyView(nil)
+        try await shot(window, folder, "24-mo-app")
+        store.keyboardFocus = true
+        try await shot(window, folder, "25-dung-tab")
+        store.keyboardFocus = false
+        try await click(store.theme.sidebarWidth - 29)
+        print(shown() ? "HỎNG:" : "đạt:", "nút ẩn thanh bên")
+        try await shot(window, folder, "26-an")
+        try await click(101)
+        print(shown() ? "đạt:" : "HỎNG:", "nút hiện thanh bên")
+    }
+
     /// NHIP_SWITCH=1: bấm nút chuyển sang mini player rồi quay lại cửa sổ chính.
     private static func switchMini(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         guard let app = NSApp.delegate as? AppDelegate else { return print("HỎNG: không có AppDelegate") }
@@ -323,6 +348,7 @@ enum Preview {
         let queue = try decode(["queue_id": "p", "state": "paused", "current_index": 0, "elapsed_time": 60, "current_item": items[0]], PlayQueue.self)
         store.loadSample(queue, player, try decode(items, [QueueItem].self))
         try await Task.sleep(for: .seconds(1))
+        if env["NHIP_SIDEBAR"] != nil { try await sidebar(store, window, folder); exit(0) }
         if button?.window == nil { print("không có icon menu bar", button as Any) }
         if let button, let bar = button.window {
             let mini = AppDelegate.miniPlayer(store) {}

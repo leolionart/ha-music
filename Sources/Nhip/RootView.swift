@@ -22,6 +22,7 @@ struct RootView: View {
         .frame(minWidth: 1000, maxWidth: .infinity, minHeight: 560, maxHeight: .infinity)
         .modifier(Dialogs())
         .modifier(MenuHost())
+        .focusEffectDisabled(!store.keyboardFocus)
         .tint(store.accent(scheme))
         .font(.system(size: store.theme.fontSize))
         .task(id: artworkURL) {
@@ -188,13 +189,14 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
+            HStack(spacing: 0) {
+                Color.clear.contentShape(.rect).gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
                 Button("Ẩn thanh bên", systemImage: "sidebar.left", action: hide)
                     .labelStyle(.iconOnly).buttonStyle(.pillCircle).help("Ẩn thanh bên")
             }
-            .padding(.horizontal, 12).frame(height: Header.height)
-            .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()).allowsWindowActivationEvents(true) }
+            .padding(.trailing, 12).frame(height: Header.height)
+            // danh sách cuộn bên dưới tràn lên vùng an toàn, che mất nút nếu không nằm trên nó
+            .zIndex(1)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     line("Yêu thích", "heart", .favorites(.track))

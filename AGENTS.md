@@ -55,6 +55,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Loa "Máy này"** nối cổng `/sendspin` bằng token của app, kiểu client cũ không mã hoá. Server cho phép theo mặc định (tuỳ chọn "legacy clients" của provider Sendspin); tắt đi thì loa này không nối được.
 - **Đo vị trí phát** bằng đồng hồ của `engine.outputNode`. `playerTime` của node sai 0,34% khi thiết bị chạy khác tần số của bài.
 - **`LocalPlayer(silent: true)`** chạy đủ đường tiếng nhưng không ra loa; test và chế độ thử luôn dùng nó.
+- **ScrollView tràn lên vùng an toàn** và che cú bấm của nút đặt phía trên nó; hàng nút trên đầu phải có `zIndex` cao hơn hoặc nằm trong `overlay`.
 - **Cỡ cửa sổ tối thiểu** khai báo bằng `frame(minWidth:)` trong `RootView`; đặt `window.minSize` sẽ bị SwiftUI ghi đè.
 - **Ảnh bìa** chỉ có cỡ 80, 160, 256, 512, 1024.
 

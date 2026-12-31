@@ -32,6 +32,8 @@ final class Store {
     private(set) var history: [Route] = []
     var query = ""
     var showQueue = false { didSet { if showQueue { reloadQueue() } else { queueItems = [] } } }
+    /// Chỉ vẽ viền focus khi đang dùng phím Tab; macOS tự focus nút đầu tiên lúc mở cửa sổ.
+    var keyboardFocus = false
     @ObservationIgnored var openMini: () -> Void = {}
     var focusSearch = 0
     var showNowPlaying = false
