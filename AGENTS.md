@@ -1,0 +1,63 @@
+# HA Music
+
+App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assistant. Mục tiêu: nhẹ nhất có thể, sửa giao diện tự do. Không dùng thư viện ngoài.
+
+| Phần | Vị trí |
+| --- | --- |
+| WebSocket, model, địa chỉ server, nội suy vị trí phát | `Sources/NhipCore/` |
+| Trạng thái app và mọi thao tác | `Sources/Nhip/Store.swift` |
+| Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/Nhip/Playlists.swift` |
+| Thông số giao diện, đọc `theme.json` | `Sources/Nhip/Theme.swift` |
+| Quét LAN (Bonjour), đăng nhập Home Assistant qua trình duyệt | `Sources/NhipCore/Discovery.swift`, `SignIn.swift` |
+| Nút, thẻ, thanh trượt, menu tự vẽ | `Sources/Nhip/Controls.swift` |
+| Màu, nền kính và quầng sáng từ bìa | `Sources/Nhip/Glow.swift` |
+| Màn hình | `RootView.swift`, `SignInView.swift`, `ContentPane.swift`, `PlayerBar.swift` |
+| Cửa sổ, menu, icon menu bar | `AppDelegate.swift` |
+| Chế độ thử tự chụp ảnh (chỉ bản debug) | `Preview.swift` |
+
+## Lệnh
+
+```shell
+source scripts/env.sh          # chọn SDK 26 khi máy không có Xcode
+swift build
+swift test
+swift scripts/make-icon.swift  # vẽ lại Resources/AppIcon.icns
+./scripts/build-app.sh         # ra "build/HA Music.app"; --install chép vào /Applications
+```
+
+Thử với server và chụp giao diện: xem `docs/testing.md`.
+
+## Điều phải biết
+
+- **Tên cũ là Nhịp:** thư mục, module, bundle ID `studio.naai.nhip` và `Application Support/Nhip` giữ nguyên để không mất đăng nhập và cài đặt. Chỉ tên hiển thị là HA Music.
+- **SDK:** từ SDK 27, `@State` là macro chỉ có trong Xcode. Command Line Tools phải build bằng SDK 26 (`scripts/env.sh`).
+- **So sánh bài hát:** dùng `MediaItem.isSame` hoặc `aliases`, không so `uri`. Playlist trả mã nguồn nhạc, hàng đợi trả mã thư viện cho cùng một bài.
+- **Bỏ thích** cần mã trong thư viện, nên item từ nguồn ngoài phải tra `music/item_by_uri` trước.
+- **Lỗi đăng nhập:** mã 20, 21, 23. Các mã khác là lỗi kết nối hoặc lỗi lệnh, app sẽ thử lại chứ không bắt đăng nhập lại.
+- **Danh sách dài** trả từng trang 500 mục; server có thể gửi thêm nhiều phần (`partial`).
+- **Đăng nhập Home Assistant:** `auth/authorization_url` với `return_url` là cổng loopback; server trả token trong tham số `code`. `auth/exchange` (PKCE) chỉ dùng được qua Remote Access.
+- **Quầng sáng** tính một lần trên ảnh 96px rồi phóng to. Đừng thay bằng `.blur()` động, tốn GPU liên tục.
+- **Giao diện tự vẽ:** không dùng menu, hộp thoại, Picker, Slider, sidebar hay toolbar mặc định của macOS. Dùng `Controls.swift`: `.pill`, `Segments`, `LevelSlider`, `inputBox()`, `MenuButton`, `rightClickMenu`; hộp thoại qua `Store.dialog`. Ngoại lệ: thanh menu của hệ thống, ba nút cửa sổ, popover menu bar.
+- **Menu** cần `MenuHost` ở gốc mỗi cửa sổ. `onKeys` nhận phím trước mọi nơi khác nên chỉ gắn vào thứ đang mở.
+- **Ô nhập trong `List`** bị macOS tự bật nền trắng khi bấm vào; `MainWindow.makeFirstResponder` tắt nền đó.
+- **Phát một bài trong danh sách** phải gửi kèm `start_item`. Khi đang trộn bài, server xáo cả danh sách nên thiếu nó sẽ phát bài khác.
+- **Header** (`RootView.Header`) nằm trong vùng tiêu đề cửa sổ. `NSToolbar` rỗng chỉ để ba nút cửa sổ ngang hàng với nó. Nội dung tan dần bằng mask, không có nền hay vạch kẻ. Không dùng `Section` trong `List` kiểu plain vì nó tự vẽ vạch.
+- **`Backdrop`** ở cửa sổ chính phải là lớp dưới trong `ZStack`; đặt bằng `.background` thì mất màu bìa.
+- **Popover menu bar** cần `hasFullSizeContent`, nếu không sẽ lộ dải nền ở mép, và phải đặt sẵn `contentSize` trước khi mở, nếu không sẽ lệch xa icon.
+- **Loại playlist** (`MediaItem.origin`): nguồn `builtin` và `is_editable = false` là playlist mặc định; `is_editable = true` là của người dùng. Không đoán theo tên.
+- **Sửa playlist** chạy nền trên server, có khi chờ vài giây: dùng `Client.runTask` để đợi xong và bắt lỗi. Vị trí bài tính từ 1; luôn gửi kèm `uri` để server từ chối khi danh sách trên màn hình đã cũ.
+- **Đổi tên playlist** phải gửi lại nguyên bản ghi với `overwrite`, thiếu trường nào là mất trường đó.
+- **Radio** là phát `radio_playlist://playlist/<uri gốc>`; `replace_next` giữ nguyên bài đang nghe. Phải hỏi `similar_tracks` trước, vì nguồn không có gợi ý thì server chèn bài ngẫu nhiên.
+- **Hàng đợi radio** (`is_dynamic`) không trộn hay lặp được. Đang lặp thì server không cho bật tự phát tiếp.
+- **Chất lượng nhạc** (`AudioFormat.swift`): Hi-Res là lossless trên 16-bit hoặc trên 48 kHz. Bài đang phát lấy theo `streamdetails` vì server có thể phát từ nguồn khác bản tốt nhất.
+- **Tên loa lặp "(AirPlay)":** lỗi của server với loa có tên chỉ một ký tự, ví dụ 💻; `Player.cleanName` xử lý khi hiển thị.
+- **Cỡ cửa sổ tối thiểu** khai báo bằng `frame(minWidth:)` trong `RootView`; đặt `window.minSize` sẽ bị SwiftUI ghi đè.
+- **Ảnh bìa** chỉ có cỡ 80, 160, 256, 512, 1024.
+
+## Không được làm
+
+- Repo công khai: không đưa tên miền, IP nhà, tên thật của loa hay playlist vào mã, test, tài liệu, ảnh. Ảnh README chụp bằng `NHIP_README=1` với nhạc giả, xoá metadata trước khi commit.
+- Không chạy `ServerTests` hay chế độ thử với server thật: có đổi favorite và phát nhạc ra loa.
+- Server thử mới dựng sẽ tự dò ra loa thật trong mạng. Tắt chromecast, dlna, airplay trước khi phát.
+- Cửa sổ thử không được nhận bàn phím (`MainWindow.isPreview`).
+- Không ghi token ra log, file hay repo. Token của app nằm trong Keychain, service `studio.naai.nhip`.

@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0
+
+- Bản đầu: thư viện, favorite, playlist, tìm kiếm, hàng đợi, điều khiển phát, chọn loa, player menu bar, giao diện chỉnh bằng `theme.json`.
+- Giao diện kính trong suốt, nền và quầng sáng theo bìa album, màn Đang phát.
+- Màn Đang phát: tiêu đề dài xuống tối đa 2 dòng, có nút bật tắt hàng đợi.
+- Sidebar: playlist có ảnh minh hoạ, tách nhóm của tôi / đã lưu / mặc định.
+- Quản lý playlist: tạo, đổi tên, xoá, thêm, bỏ và sắp xếp bài, chọn nhiều bài.
+- Radio theo bài, album, nghệ sĩ, playlist; gợi ý bài cùng style; bật tắt tự phát tiếp.
+- Lưu hàng đợi thành playlist, xoá hàng đợi, chuyển nhạc sang loa khác.
+- Giao diện tự vẽ: menu, hộp thoại, nút, thẻ, thanh âm lượng, sidebar và thanh trên cùng, không dùng kiểu mặc định của macOS. Menu đi được bằng phím mũi tên.
+- Màu mặc định và nền đăng nhập đổi sang xanh.
+- Sửa lỗi bấm một bài lại phát bài khác khi đang bật trộn bài.
+- Sửa ô Lọc danh sách hiện nền trắng khi bấm vào.
+- Icon Lossless và Hi-Res ở danh sách, hàng đợi, thanh phát, màn Đang phát.
+- Đổi tên ứng dụng từ Nhịp thành HA Music.
+- Menu chọn loa: gom loa không kết nối vào một mục, bỏ phần "(AirPlay)" bị server lặp trong tên.
+- Quét Music Assistant và Home Assistant trong LAN, mặc định đăng nhập bằng Home Assistant.

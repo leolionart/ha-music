@@ -1,0 +1,249 @@
+import AppKit
+import NhipCore
+import SwiftUI
+
+/// Bản thử không bao giờ nhận bàn phím, để không cướp phím của người đang làm việc trên máy.
+final class MainWindow: NSWindow {
+    var isPreview = false
+    override var canBecomeKey: Bool { !isPreview }
+    override var canBecomeMain: Bool { !isPreview }
+    // chỉ để vẽ như cửa sổ đang dùng khi chụp thử
+    override var isKeyWindow: Bool { isPreview || super.isKeyWindow }
+    override var isMainWindow: Bool { isPreview || super.isMainWindow }
+
+    /// Ô nhập nằm trong List bị macOS tự bật nền trắng khi bấm vào, đè lên nền của app.
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        defer { clearEditor(); DispatchQueue.main.async { [weak self] in self?.clearEditor() } }
+        return super.makeFirstResponder(responder)
+    }
+
+    private func clearEditor() {
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return }
+        editor.drawsBackground = false
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
+    let store = Store()
+    private var window: MainWindow?
+    private var statusItem: NSStatusItem?
+    private var popover: NSPopover?
+    private var keys: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if Preview.isRequested {
+            NSApp.setActivationPolicy(.accessory)
+            buildMenu()
+            observeStatusItem()
+            Preview.run(store, statusButton: { self.statusItem?.button }) { self.openWindow(preview: true); return self.window! }
+            return
+        }
+        #endif
+        NSApp.setActivationPolicy(.regular)
+        buildMenu()
+        store.start()
+        openWindow()
+        NSApp.activate()
+        observeStatusItem()
+        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // phím cách để phát/tạm dừng, trừ khi đang gõ chữ
+            guard let self, event.keyCode == 49, event.window === self.window,
+                  event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+                  !(self.window?.firstResponder is NSText), self.store.phase == .ready else { return event }
+            self.store.playPause()
+            return nil
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.store.reconnectNow() }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !store.theme.showMenuBarIcon }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openWindow()
+        return false
+    }
+
+    // MARK: Cửa sổ
+
+    func openWindow(preview: Bool = false) {
+        if window == nil {
+            let window = MainWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered, defer: false)
+            window.isPreview = preview
+            window.title = "HA Music"
+            window.titleVisibility = .hidden
+            // toolbar rỗng chỉ để ba nút cửa sổ nằm ngang hàng với header của app
+            window.toolbar = NSToolbar()
+            window.toolbarStyle = .unified
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            let host = NSHostingController(rootView: RootView().environment(store))
+            // SwiftUI ghi đè window.minSize nên cỡ tối thiểu khai báo trong RootView
+            host.sizingOptions = .minSize
+            window.contentViewController = host
+            window.setContentSize(NSSize(width: 1180, height: 760))
+            window.center()
+            if !preview { window.setFrameAutosaveName("main") }
+            self.window = window
+        }
+        if preview { window?.orderFrontRegardless() } else { window?.makeKeyAndOrderFront(nil) }
+    }
+
+    /// Đóng cửa sổ thì bỏ luôn cây giao diện và ảnh, app chỉ còn icon trên menu bar.
+    func windowWillClose(_ notification: Notification) {
+        window?.contentViewController = nil
+        window = nil
+        ArtworkLoader.shared.clear()
+    }
+
+    // MARK: Menu bar
+
+    private func observeStatusItem() {
+        withObservationTracking {
+            updateStatusItem(visible: store.theme.showMenuBarIcon, playing: store.isPlaying)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeStatusItem() }
+        }
+    }
+
+    private func updateStatusItem(visible: Bool, playing: Bool) {
+        guard visible else {
+            if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+            statusItem = nil
+            return
+        }
+        let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = item
+        item.button?.image = NSImage(systemSymbolName: playing ? "waveform" : "music.note", accessibilityDescription: "HA Music")
+        item.button?.target = self
+        item.button?.action = #selector(togglePopover)
+    }
+
+    @objc private func togglePopover() {
+        if let popover { return popover.performClose(nil) }
+        guard let button = statusItem?.button else { return }
+        let popover = Self.miniPlayer(store) { [weak self] in
+            self?.popover?.performClose(nil)
+            self?.openWindow()
+            NSApp.activate()
+        }
+        popover.behavior = .transient
+        popover.delegate = self
+        self.popover = popover
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    static func miniPlayer(_ store: Store, openApp: @escaping () -> Void) -> NSPopover {
+        let popover = NSPopover()
+        // nền phủ kín cả mũi tên, không lộ dải nền hệ thống ở mép
+        popover.hasFullSizeContent = true
+        let host = NSHostingController(rootView: MiniPlayer(openApp: openApp).environment(store))
+        // phải biết kích thước trước khi mở: popover đổi cỡ sau khi hiện sẽ lệch khỏi icon
+        // cộng 13pt mỗi phía cho mũi tên, vì hasFullSizeContent tính cả phần đó
+        let fit = host.sizeThatFits(in: NSSize(width: 330, height: 1000))
+        let size = NSSize(width: fit.width + 26, height: fit.height + 26)
+        host.sizingOptions = []
+        host.preferredContentSize = size
+        popover.contentViewController = host
+        popover.contentSize = size
+        return popover
+    }
+
+    func popoverDidClose(_ notification: Notification) { popover = nil }
+
+    // MARK: Menu
+
+    private func buildMenu() {
+        let main = NSMenu()
+        func add(_ title: String, _ items: [NSMenuItem]) {
+            let holder = NSMenuItem()
+            let menu = NSMenu(title: title)
+            menu.items = items
+            holder.submenu = menu
+            main.addItem(holder)
+        }
+        func own(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = mods
+            item.target = self
+            return item
+        }
+        func std(_ title: String, _ action: Selector, _ key: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = mods
+            return item
+        }
+        func arrow(_ code: Int) -> String { String(UnicodeScalar(code)!) }
+
+        add("HA Music", [
+            own("Sửa giao diện (theme.json)…", #selector(editTheme), ","),
+            own("Nạp lại giao diện", #selector(reloadTheme), "r"),
+            .separator(),
+            own("Đăng xuất", #selector(signOut)),
+            .separator(),
+            std("Ẩn HA Music", #selector(NSApplication.hide(_:)), "h"),
+            std("Thoát", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        add("Sửa", [
+            std("Hoàn tác", Selector(("undo:")), "z"),
+            .separator(),
+            std("Cắt", #selector(NSText.cut(_:)), "x"),
+            std("Chép", #selector(NSText.copy(_:)), "c"),
+            std("Dán", #selector(NSText.paste(_:)), "v"),
+            std("Chọn tất cả", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        add("Phát nhạc", [
+            own("Phát / Tạm dừng", #selector(playPause), "p"),
+            own("Bài kế", #selector(nextTrack), arrow(NSRightArrowFunctionKey)),
+            own("Bài trước", #selector(previousTrack), arrow(NSLeftArrowFunctionKey)),
+            .separator(),
+            own("Tăng âm lượng", #selector(volumeUp), arrow(NSUpArrowFunctionKey)),
+            own("Giảm âm lượng", #selector(volumeDown), arrow(NSDownArrowFunctionKey)),
+            .separator(),
+            own("Thích / Bỏ thích bài đang phát", #selector(like), "l"),
+            own("Radio theo bài đang phát", #selector(radio), "r", [.command, .shift]),
+            .separator(),
+            own("Playlist mới…", #selector(newPlaylist), "n", [.command, .shift]),
+        ])
+        add("Xem", [
+            own("Quay lại", #selector(goBack), "["),
+            own("Tìm kiếm", #selector(search), "f"),
+            own("Hàng đợi", #selector(toggleQueue), "u"),
+            own("Đang phát", #selector(toggleNowPlaying), "n"),
+        ])
+        add("Cửa sổ", [
+            own("Mở cửa sổ chính", #selector(showMain), "0"),
+            std("Đóng", #selector(NSWindow.performClose(_:)), "w"),
+            std("Thu nhỏ", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        ])
+        NSApp.mainMenu = main
+    }
+
+    @objc private func editTheme() { store.editTheme() }
+    @objc private func reloadTheme() { store.reloadTheme() }
+    @objc private func signOut() { store.signOut() }
+    @objc private func playPause() { store.playPause() }
+    @objc private func nextTrack() { store.next() }
+    @objc private func previousTrack() { store.previous() }
+    @objc private func volumeUp() { store.setVolume((store.player?.volume ?? 0) + 5) }
+    @objc private func volumeDown() { store.setVolume((store.player?.volume ?? 0) - 5) }
+    @objc private func like() { store.toggleLikeCurrent() }
+    @objc private func radio() { if let media = store.current?.media, media.kind == .track { store.startRadio(media) } }
+    @objc private func newPlaylist() { if store.phase == .ready { openWindow(); store.dialog = .create(adding: []) } }
+    @objc private func goBack() { store.back() }
+    @objc private func search() { openWindow(); store.showNowPlaying = false; store.focusSearch += 1 }
+    @objc private func toggleQueue() { store.showQueue.toggle() }
+    @objc private func toggleNowPlaying() { store.showNowPlaying = store.current != nil && !store.showNowPlaying }
+    @objc private func showMain() { openWindow() }
+}

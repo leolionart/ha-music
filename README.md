@@ -1,0 +1,81 @@
+# HA Music
+
+Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). Viết bằng Swift, không kèm trình duyệt hay thư viện ngoài.
+
+![Trang playlist và hàng đợi](docs/screenshots/playlist.png)
+
+| Đang phát, nền theo màu bìa | Menu chuột phải |
+| --- | --- |
+| ![Màn Đang phát](docs/screenshots/now-playing.png) | ![Menu chuột phải](docs/screenshots/menu.png) |
+
+<img src="docs/screenshots/mini-player.png" width="320" alt="Player nhỏ trên menu bar">
+
+Ảnh chụp với nhạc và bìa giả.
+
+## Tính năng
+
+- Thích / bỏ thích bài hát, album, nghệ sĩ, playlist, radio ở mọi nơi
+- Thư viện, tìm kiếm, mở nghệ sĩ và album của bài
+- Quản lý playlist: tạo, đổi tên, xoá, thêm bài hoặc cả album; chọn nhiều bài để bỏ hoặc chép sang playlist khác, kéo để sắp xếp
+- Radio theo bài, album, nghệ sĩ hay playlist; danh sách bài cùng style với bài đang phát; hết hàng đợi thì tự phát tiếp
+- Playlist có ảnh minh hoạ, chia nhóm: của tôi, đã lưu từ dịch vụ, mặc định (có ổ khoá, không xoá được)
+- Icon chất lượng: vòng sóng viền là Lossless, vàng đặc là Hi-Res, rê chuột để xem định dạng
+- Hàng đợi (cả trong màn Đang phát), lưu thành playlist, chuyển nhạc sang loa khác, tua, trộn bài, lặp lại, âm lượng, chọn loa
+- Menu, hộp thoại, nút và thanh bên tự vẽ, dùng được bằng phím mũi tên, Return, Esc
+- Giao diện kính trong suốt của macOS 26+, nền và quầng sáng lấy màu từ bìa đang phát, màn Đang phát phủ kín cửa sổ
+- Tự tìm Music Assistant và Home Assistant trong mạng nhà, đăng nhập bằng Home Assistant
+- Player nhỏ trên menu bar; đóng cửa sổ chính thì app giải phóng giao diện
+- Sửa giao diện bằng file JSON, không cần build lại
+
+HA Music là bộ điều khiển: nhạc phát ở loa bạn chọn. Muốn nghe ngay trên Mac thì cần mở app Music Assistant Companion để Mac hiện ra thành một loa.
+
+## Nhạc cùng style
+
+HA Music không tự đoán thể loại. Gợi ý lấy từ nguồn nhạc của chính bài đó qua Music Assistant (YouTube Music, Spotify, Deezer, Apple Music, SoundCloud…), nên đang nghe drill thì ra nhạc gần drill theo cách dịch vụ đó hiểu. File nhạc trong máy không có gợi ý, trừ khi cài plugin Sonic Similarity trên server.
+
+- **Radio:** bấm chuột phải vào bài, hoặc `⇧⌘R` cho bài đang phát. Bài đang nghe không bị ngắt, server tự nối bài mới mãi.
+- **Cùng style:** thẻ cạnh Hàng đợi, đổi theo bài đang phát.
+- **Tự phát tiếp:** nút `…` ở Hàng đợi. Không có bài tương tự thì server lấy bài trong thư viện.
+
+## Cài đặt
+
+Cần macOS 26 trở lên và Xcode hoặc Command Line Tools có SDK 26.
+
+```shell
+git clone https://github.com/leolionart/ha-music.git
+cd ha-music
+./scripts/build-app.sh --install
+```
+
+Lần đầu mở, cho phép HA Music truy cập mạng cục bộ. App quét LAN, chọn sẵn Music Assistant chạy cùng máy với Home Assistant; bấm **Đăng nhập bằng Home Assistant**, đăng nhập trên trình duyệt rồi quay lại app. Không quét thấy thì nhập địa chỉ bằng tay.
+
+Địa chỉ quét được là địa chỉ trong nhà. Muốn dùng cả khi ra ngoài thì nhập tên miền công khai của Music Assistant; lần đăng nhập đầu vẫn nên làm ở nhà vì server trả trình duyệt về địa chỉ nội bộ.
+
+Mục "Cách đăng nhập khác" có tài khoản Music Assistant và access token (web Music Assistant: Profile → Access Tokens). Phiên đăng nhập bằng Home Assistant hoặc tài khoản hết hạn sau 30 ngày không dùng và tối đa 90 ngày; access token dùng được một năm. Token được lưu trong Keychain.
+
+## Tuỳ biến giao diện
+
+Bấm `⌘,` để mở `~/Library/Application Support/Nhip/theme.json`, sửa rồi bấm `⌘R` để nạp lại.
+
+| Khoá | Ý nghĩa |
+| --- | --- |
+| `accent` | `auto` để lấy màu từ bìa đang phát, hoặc màu cố định dạng `#RRGGBB` |
+| `glow` | Độ mạnh của màu bìa và quầng sáng, từ 0 (tắt) đến 2 |
+| `fontSize`, `rowHeight`, `artworkSize` | Cỡ chữ, chiều cao dòng, ảnh trong danh sách (0 để ẩn ảnh) |
+| `cardSize`, `cornerRadius` | Cỡ ô album, độ bo góc |
+| `sidebarWidth`, `queueWidth` | Độ rộng cột trái và hàng đợi. Kéo mép cột cũng đổi được, nhưng chỉ trong lần chạy đó |
+| `showAlbumColumn`, `showMenuBarIcon` | Hiện cột album, icon menu bar |
+
+Bố cục nằm trong `Sources/Nhip/`, sửa rồi chạy lại script cài đặt.
+
+## Phím tắt
+
+| Phím | Việc |
+| --- | --- |
+| Dấu cách, `⌘P` | Phát / tạm dừng |
+| `⌘→`, `⌘←` | Bài kế, bài trước |
+| `⌘↑`, `⌘↓` | Âm lượng |
+| `⌘L` | Thích bài đang phát |
+| `⇧⌘R` | Radio theo bài đang phát |
+| `⇧⌘N` | Playlist mới |
+| `⌘F`, `⌘U`, `⌘N`, `⌘[` | Tìm kiếm, hàng đợi, màn Đang phát, quay lại |
