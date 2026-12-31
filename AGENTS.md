@@ -65,6 +65,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Radio** là phát `radio_playlist://playlist/<uri gốc>`; `replace_next` giữ nguyên bài đang nghe. Bài mà nguồn không có gợi ý thì server chèn bài ngẫu nhiên, nên luôn lấy gốc qua `Client.radioSeed`: bài đó, hoặc thể loại hẹp nhất của nó.
 - **Radio đã lưu** là playlist có nguồn `radio_playlist` (`isSavedRadio`), server đặt tên thêm " Endless Mix". App chỉ hiện nó ở mục Radio.
 - **Thể loại** gắn bằng `music/genres/add_media_mapping` (nhãn tay, quét lại không mất), cần mã thư viện của bài. Gỡ phải dùng `exclude_genre_from_media_item`, nếu không nhãn của nguồn nhạc sẽ quay lại.
+- **Thoát app từ `Task`** phải qua `quitFromTask()`; gọi thẳng `NSApp.terminate` thì treo, vì `applicationShouldTerminate` trả `.terminateLater`.
 - **Phím media** chỉ tới app khi đã đặt `MPNowPlayingInfoCenter.playbackState`, kể cả khi nhạc ra loa khác. Chế độ thử không khai báo để không cướp phím, trừ `NHIP_MEDIA=1`.
 - **Hàng đợi radio** (`is_dynamic`) không trộn hay lặp được. Đang lặp thì server không cho bật tự phát tiếp.
 - **Chất lượng nhạc** (`AudioFormat.swift`): Hi-Res là lossless trên 16-bit hoặc trên 48 kHz. Bài đang phát lấy theo `streamdetails` vì server có thể phát từ nguồn khác bản tốt nhất.

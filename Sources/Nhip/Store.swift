@@ -44,7 +44,7 @@ final class Store {
     var dialog: Dialog?
     /// Bản mới hơn bản đang chạy.
     var update: Release?
-    var updating = false
+    var updateStep: UpdateStep?
     /// Tăng sau mỗi lần app sửa nội dung một playlist, để trang đang mở tải lại.
     private(set) var playlistEdits: [String: Int] = [:]
     var palette: Palette?

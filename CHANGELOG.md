@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Sửa lỗi cập nhật xong nhưng app không tự đóng và mở lại.
+- Nút cập nhật hiện phần trăm đã tải và từng bước cài.
+
 ## 0.4.0
 
 - Phím media trên bàn phím, tai nghe và Control Center điều khiển được nhạc khi đang ở app khác.

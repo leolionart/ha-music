@@ -4,7 +4,30 @@ import SwiftUI
 
 // Cập nhật trong app từ GitHub Releases.
 
+enum UpdateStep: Equatable {
+    case downloading(Double), installing, reopening
+
+    var label: String {
+        switch self {
+        case .downloading(let part): "Đang tải \(Int(part * 100))%"
+        case .installing: "Đang cài…"
+        case .reopening: "Đang mở lại…"
+        }
+    }
+
+    var part: Double { if case .downloading(let part) = self { part } else { 1 } }
+}
+
+extension NSApplication {
+    /// Thoát từ một `Task`. Gọi thẳng `terminate` ở đó thì app treo: nó chờ `applicationShouldTerminate`,
+    /// còn việc dọn dẹp bên trong lại chờ chính `Task` này trả luồng chính.
+    func quitFromTask() {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+    }
+}
+
 extension Store {
+    var updating: Bool { updateStep != nil }
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
     /// Hỏi lúc mở app rồi mỗi ngày một lần. Lỗi mạng khi tự hỏi thì im lặng.
@@ -31,16 +54,18 @@ extension Store {
 
     func install(_ release: Release) {
         guard !updating else { return }
-        updating = true
-        show("Đang tải HA Music \(release.version)…", seconds: 120)
+        updateStep = .downloading(0)
         Task {
             do {
                 let bundle = Bundle.main.bundleURL
-                try await Updater.install(release, over: bundle)
+                try await Updater.install(release, over: bundle) { part in
+                    Task { @MainActor in if self.updating { self.updateStep = part < 1 ? .downloading(part) : .installing } }
+                }
+                updateStep = .reopening
                 try Updater.reopen(bundle, after: ProcessInfo.processInfo.processIdentifier)
-                NSApp.terminate(nil)
+                NSApp.quitFromTask()
             } catch {
-                updating = false
+                updateStep = nil
                 show(error.localizedDescription, seconds: 8)
             }
         }
@@ -54,9 +79,16 @@ struct UpdateButton: View {
     var body: some View {
         if let update = store.update {
             Button { store.dialog = .update(update) } label: {
-                Label(store.updating ? "Đang cập nhật…" : "Có bản \(update.version)", systemImage: "arrow.down.circle.fill").frame(maxWidth: .infinity)
+                Label(store.updateStep?.label ?? "Có bản \(update.version)", systemImage: "arrow.down.circle.fill").monospacedDigit().frame(maxWidth: .infinity)
             }
-            .buttonStyle(.pill).disabled(store.updating).padding(12)
+            .buttonStyle(.pill).allowsHitTesting(!store.updating)
+            .overlay(alignment: .bottomLeading) {
+                if let step = store.updateStep {
+                    GeometryReader { area in Capsule().fill(.tint).frame(width: area.size.width * step.part) }
+                        .frame(height: 3).padding(.horizontal, 16).padding(.bottom, 4).animation(.linear(duration: 0.2), value: step.part)
+                }
+            }
+            .padding(12)
         }
     }
 }

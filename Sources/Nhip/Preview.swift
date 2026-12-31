@@ -24,6 +24,7 @@ enum Preview {
                 let folder = URL(filePath: env["NHIP_PREVIEW"]!)
                 if env["NHIP_DARK"] != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
                 let window = open()
+                if let path = env["NHIP_INSTALL"] { return try await installFlow(store, URL(filePath: path)) }
                 if env["NHIP_SAMPLE"] != nil { try await Task.sleep(for: .seconds(1)); return try await sample(store, window, folder, statusButton()) }
                 try await shot(window, folder, "0-dang-nhap")
                 guard let address = ServerAddress(env["NHIP_SERVER"] ?? ""), let token = env["NHIP_TOKEN"] else { exit(2) }
@@ -353,6 +354,9 @@ enum Preview {
         if env["NHIP_UPDATE"] != nil {
             store.update = Release(version: "9.9.9", notes: "- Thêm một tính năng mới.\n- Sửa một lỗi có phần mô tả dài hơn một dòng để xem chữ xuống hàng.\n\n## Cài đặt\nkhông được hiện", zip: folder, sha256: "")
             try await shot(window, folder, "28-co-ban-moi")
+            store.updateStep = .downloading(0.45)
+            try await shot(window, folder, "36-dang-tai")
+            store.updateStep = nil
             store.dialog = .update(store.update!)
             try await shot(window, folder, "29-cap-nhat")
             exit(0)
@@ -408,6 +412,18 @@ enum Preview {
             try await Task.sleep(for: .milliseconds(100))
         }
         withExtendedLifetime(keys) {}
+    }
+
+    /// NHIP_INSTALL=<app giả bản cũ>: tải bản thật trên GitHub, thay app giả rồi thoát như khi bấm Cập nhật. Không mở lại.
+    private static func installFlow(_ store: Store, _ bundle: URL) async throws {
+        guard let release = try await Updater.check() else { exit(3) }
+        store.update = release
+        nonisolated(unsafe) var parts: [Double] = []
+        try await Updater.install(release, over: bundle) { parts.append($0) }
+        print(parts.count > 2 && parts == parts.sorted() && parts.last == 1 ? "đạt:" : "HỎNG:", "báo tiến trình", parts.map { Int($0 * 100) })
+        store.updateStep = .reopening
+        print("gọi thoát"); fflush(stdout)
+        NSApp.quitFromTask()
     }
 
     /// NHIP_STYLE=1: menu lọc, gắn thể loại, bài cùng style, lưu radio. Tạo rồi tự xoá dữ liệu thử.

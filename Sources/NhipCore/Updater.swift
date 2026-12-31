@@ -63,11 +63,14 @@ public enum Updater {
     }
 
     /// Tải, kiểm tra rồi thay app tại `bundle`. App cũ chỉ bị thay khi bản mới đã sẵn sàng.
-    public static func install(_ release: Release, over bundle: URL) async throws {
-        let (file, response) = try await URLSession.shared.download(from: release.zip)
+    /// `progress` nhận phần đã tải, từ 0 đến 1; tới 1 là đang kiểm tra và thay app.
+    public static func install(_ release: Release, over bundle: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+        let watcher = DownloadWatcher(progress)
+        let (file, response) = try await URLSession.shared.download(from: release.zip, delegate: watcher)
         defer { try? FileManager.default.removeItem(at: file) }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { throw UpdateError.server(code) }
+        progress(1)
         try install(zip: file, release, over: bundle)
     }
 
@@ -110,11 +113,23 @@ public enum Updater {
         return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures), requirement) == errSecSuccess
     }
 
-    /// Chờ tiến trình `pid` thoát rồi mở app. Đường dẫn đi qua tham số nên ký tự lạ không chạy thành lệnh.
+    /// Chờ tiến trình `pid` thoát rồi mở app; quá 10 giây chưa thoát thì buộc dừng, để không kẹt giữa hai bản. Đường dẫn đi qua tham số nên ký tự lạ không chạy thành lệnh.
     public static func reopen(_ bundle: URL, after pid: Int32) throws {
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
-        shell.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "sh", String(pid), bundle.path]
+        shell.arguments = ["-c", "n=0; while kill -0 \"$1\" 2>/dev/null; do n=$((n+1)); [ $n -eq 50 ] && kill -9 \"$1\"; sleep 0.2; done; exec /usr/bin/open \"$2\"", "sh", String(pid), bundle.path]
         try shell.run()
+    }
+}
+
+/// Bản async của `download` không báo số byte qua delegate, nên theo dõi `progress` của tác vụ.
+private final class DownloadWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?
+
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.progress.observe(\.fractionCompleted) { [report] progress, _ in report(min(progress.fractionCompleted, 0.99)) }
     }
 }

@@ -25,4 +25,6 @@ App tự đi qua các màn, ghi PNG rồi thoát, không nhận bàn phím. `NHI
 
 ## Cập nhật trong app
 
+`NHIP_PREVIEW=/tmp/anh NHIP_INSTALL="<app giả bản cũ>" .build/debug/Nhip` đi hết đường cập nhật trong giao diện (tải, báo phần trăm, thay app giả, tự thoát), chỉ không mở lại. Treo quá 10 giây là hỏng.
+
 `NHIP_TEST_UPDATE=1 swift test --filter installsPublishedRelease` tải Release mới nhất trên GitHub, kiểm tra rồi thay một app giả bản cũ trong thư mục tạm.
