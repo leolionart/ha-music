@@ -218,21 +218,26 @@ private func packed(_ app: URL, version: String) throws -> (URL, Release) {
     defer { try? FileManager.default.removeItem(at: folder) }
     let old = try fakeApp(folder, version: "1.0.0")
     func version() -> String? { Updater.info(old)?.version }
+    let own = #"identifier "studio.naai.update-test""#
 
     let (zip, release) = try packed(fakeApp(folder, version: "1.0.1"), version: "1.0.1")
     let wrongHash = Release(version: "1.0.1", notes: "", zip: zip, sha256: String(repeating: "0", count: 64))
-    #expect(throws: UpdateError.self) { try Updater.install(zip: zip, wrongHash, over: old) }
+    #expect(throws: UpdateError.self) { try Updater.install(zip: zip, wrongHash, over: old, signature: own) }
 
     let (otherZip, other) = try packed(fakeApp(folder, version: "1.0.2", id: "khac"), version: "1.0.2")
-    #expect(throws: UpdateError.self) { try Updater.install(zip: otherZip, other, over: old) }
+    #expect(throws: UpdateError.self) { try Updater.install(zip: otherZip, other, over: old, signature: own) }
 
     let broken = try fakeApp(folder, version: "1.0.3")
     try Data("#!/bin/sh\necho sửa sau khi ký\n".utf8).write(to: broken.appending(path: "Contents/MacOS/run"))
     let (brokenZip, brokenRelease) = try packed(broken, version: "1.0.3")
-    #expect(throws: UpdateError.self) { try Updater.install(zip: brokenZip, brokenRelease, over: old) }
+    #expect(throws: UpdateError.self) { try Updater.install(zip: brokenZip, brokenRelease, over: old, signature: own) }
     #expect(version() == "1.0.0")
 
-    try Updater.install(zip: zip, release, over: old)
+    // đúng gói nhưng không ký bằng chứng chỉ của HA Music
+    #expect(throws: UpdateError.self) { try Updater.install(zip: zip, release, over: old) }
+    #expect(version() == "1.0.0")
+
+    try Updater.install(zip: zip, release, over: old, signature: own)
     #expect(version() == "1.0.1")
 }
 

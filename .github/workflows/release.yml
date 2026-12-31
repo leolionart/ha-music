@@ -35,8 +35,23 @@ jobs:
       - name: Chạy test
         run: swift test
 
+      - name: Nạp chứng chỉ ký
+        env:
+          CODESIGN_P12: ${{ secrets.CODESIGN_P12 }}
+          CODESIGN_PASSWORD: ${{ secrets.CODESIGN_PASSWORD }}
+        run: ./scripts/import-codesign.sh
+
       - name: Build app
+        env:
+          CODESIGN_IDENTITY: A5194BD6319335D552363BC4D7DCD71D1D57D04E
         run: ./scripts/build-app.sh
+
+      # app chỉ nhận bản cập nhật có đúng chữ ký này
+      - name: Kiểm tra chữ ký
+        run: |
+          requirement="$(sed -n 's/.*signature = #"\(.*\)"#/\1/p' Sources/NhipCore/Updater.swift)"
+          [[ -n "$requirement" ]]
+          codesign --verify --strict -R="$requirement" "build/HA Music.app"
 
       - name: Đóng gói DMG và ZIP
         run: ./scripts/package.sh

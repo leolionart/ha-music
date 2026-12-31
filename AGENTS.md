@@ -37,7 +37,8 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - Thay đổi người dùng thấy được: tăng `version=` trong `scripts/build-app.sh` và thêm mục `## <phiên bản>` vào `CHANGELOG.md` trong cùng lượt push. Thiếu mục đó thì Action báo lỗi. Nội dung mục này hiện trong hộp thoại cập nhật.
 - Chỉ sửa tài liệu hay test thì giữ nguyên phiên bản, không có Release mới.
 - App cần file ZIP có `digest` SHA-256 do GitHub tính, đúng bundle ID, đúng phiên bản và chữ ký nguyên vẹn thì mới thay. Đừng đổi file của Release đã phát hành.
-- Bản build trên GitHub ký ad-hoc, nên mỗi bản mới macOS hỏi lại quyền Keychain.
+- **Chứng chỉ ký** tự tạo, tên `HA Music`, nằm trong secret `CODESIGN_P12` (base64) và `CODESIGN_PASSWORD`; bản gốc ở Enpass, mục `ha-music/codesign-private-key` và `ha-music/codesign-password`. Dấu vân tay ghim trong `Updater.signature`: đổi chứng chỉ thì app đã cài không cập nhật được nữa.
+- Bản build trên máy ký bằng chứng chỉ khác, nên cài đè qua lại với bản GitHub sẽ bị hỏi quyền Keychain. Máy dùng hằng ngày thì cập nhật trong app.
 
 ## Điều phải biết
 

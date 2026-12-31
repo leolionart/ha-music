@@ -32,6 +32,9 @@ public enum UpdateError: LocalizedError {
 public enum Updater {
     static let latest = URL(string: "https://api.github.com/repos/leolionart/ha-music/releases/latest")!
 
+    /// Chỉ nhận bản ký bằng chứng chỉ của HA Music, để file lạ trên GitHub cũng không cài được.
+    static let signature = #"identifier "studio.naai.nhip" and certificate leaf = H"a5194bd6319335d552363bc4d7dcd71d1d57d04e""#
+
     public static func isNewer(_ version: String, than current: String) -> Bool {
         version.compare(current, options: .numeric) == .orderedDescending
     }
@@ -68,7 +71,7 @@ public enum Updater {
         try install(zip: file, release, over: bundle)
     }
 
-    static func install(zip: URL, _ release: Release, over bundle: URL) throws {
+    static func install(zip: URL, _ release: Release, over bundle: URL, signature: String = signature) throws {
         let files = FileManager.default
         guard files.isWritableFile(atPath: bundle.deletingLastPathComponent().path), !bundle.path.contains("/AppTranslocation/") else { throw UpdateError.notWritable }
         let digest = SHA256.hash(data: try Data(contentsOf: zip)).map { String(format: "%02x", $0) }.joined()
@@ -87,7 +90,7 @@ public enum Updater {
         else { throw UpdateError.damaged }
 
         guard let old = info(bundle), let new = info(app), new.id == old.id, new.version == release.version else { throw UpdateError.wrongApp }
-        guard isSigned(app) else { throw UpdateError.damaged }
+        guard isSigned(app, signature) else { throw UpdateError.damaged }
         _ = try files.replaceItemAt(bundle, withItemAt: app)
     }
 
@@ -99,10 +102,12 @@ public enum Updater {
         return (id, version)
     }
 
-    private static func isSigned(_ app: URL) -> Bool {
+    private static func isSigned(_ app: URL, _ signature: String) -> Bool {
         var code: SecStaticCode?
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(signature as CFString, [], &requirement) == errSecSuccess else { return false }
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
-        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures), nil) == errSecSuccess
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures), requirement) == errSecSuccess
     }
 
     /// Chờ tiến trình `pid` thoát rồi mở app. Đường dẫn đi qua tham số nên ký tự lạ không chạy thành lệnh.

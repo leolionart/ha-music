@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Bản tải từ GitHub có chữ ký cố định, macOS không hỏi lại quyền Keychain sau mỗi lần cập nhật (bản này còn hỏi một lần cuối).
+- App chỉ nhận bản cập nhật có đúng chữ ký của HA Music.
+
 ## 0.3.0
 
 - Cập nhật ngay trong app: có bản mới thì hiện nút ở cuối thanh bên, bấm là tải, kiểm tra và tự mở lại.
