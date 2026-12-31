@@ -9,6 +9,7 @@ enum Dialog {
     case saveQueue
     case clearQueue
     case update(Release)
+    case tag([MediaItem])
 }
 
 extension MediaItem {
@@ -51,7 +52,7 @@ extension Store {
             try await $0.removeFromLibrary(playlist)
             self?.forget(playlist)
             self?.reloadPlaylists()
-            self?.show(playlist.isMyPlaylist ? "Đã xoá \(playlist.name)." : "Đã bỏ \(playlist.name) khỏi thư viện.")
+            self?.show(playlist.isMyPlaylist ? "Đã xoá \(playlist.name)." : "Đã bỏ \(playlist.title) khỏi thư viện.")
         }
     }
 
@@ -111,13 +112,21 @@ extension Store {
         let keepsSong = isPlaying && current?.media.map(seed.isSame) == true
         show("Đang tìm nhạc cùng style với \(seed.name)…", seconds: 60)
         perform { [weak self] in
-            // không có bài tương tự mà vẫn gọi radio thì server chèn bài ngẫu nhiên trong thư viện
-            if seed.kind == .track, try await $0.similar(to: seed, limit: 1).isEmpty {
-                self?.show("Nguồn nhạc của bài này không có gợi ý bài tương tự.")
-                return
-            }
-            try await $0.play([Client.radioURI(seed)], on: id, option: keepsSong ? .replaceNext : .replace)
+            guard let source = try await $0.radioSeed(for: seed) else { self?.show(Self.noStyle, seconds: 6); return }
+            try await $0.play([Client.radioURI(source)], on: id, option: keepsSong ? .replaceNext : .replace)
             self?.show("Radio theo \(seed.name) đã sẵn sàng.")
+        }
+    }
+
+    static let noStyle = "Chưa biết style của bài này. Bấm chuột phải vào bài, chọn Gắn thể loại."
+
+    func saveRadio(_ seed: MediaItem) {
+        show("Đang lưu radio…", seconds: 60)
+        perform { [weak self] in
+            guard let source = try await $0.radioSeed(for: seed) else { self?.show(Self.noStyle, seconds: 6); return }
+            try await $0.saveRadio(source)
+            self?.reloadPlaylists()
+            self?.show("Đã lưu radio \(source.name) vào mục Radio.")
         }
     }
 
@@ -154,7 +163,10 @@ struct Dialogs: ViewModifier {
             ZStack {
                 if let dialog = store.dialog {
                     Color.black.opacity(0.28).contentShape(.rect).onTapGesture { store.dialog = nil }
-                    DialogPanel(dialog: dialog).transition(.scale(scale: 0.94).combined(with: .opacity))
+                    Group {
+                        if case .tag(let items) = dialog { TagPanel(items: items) } else { DialogPanel(dialog: dialog) }
+                    }
+                    .transition(.scale(scale: 0.94).combined(with: .opacity))
                 }
             }
             .ignoresSafeArea()
@@ -174,7 +186,7 @@ private struct DialogPanel: View {
     private var needsName: Bool {
         switch dialog {
         case .create, .rename, .saveQueue: true
-        case .delete, .clearQueue, .update: false
+        case .delete, .clearQueue, .update, .tag: false
         }
     }
 
@@ -221,6 +233,7 @@ private struct DialogPanel: View {
         case .delete(let playlist): store.delete(playlist)
         case .clearQueue: store.clearQueue()
         case .update(let release): store.install(release)
+        case .tag: break
         }
     }
 
@@ -228,10 +241,11 @@ private struct DialogPanel: View {
         switch dialog {
         case .create: "Playlist mới"
         case .rename: "Đổi tên playlist"
-        case .delete(let playlist): playlist.isMyPlaylist ? "Xoá “\(playlist.name)”?" : "Bỏ “\(playlist.name)” khỏi thư viện?"
+        case .delete(let playlist): playlist.isMyPlaylist ? "Xoá “\(playlist.name)”?" : "Bỏ “\(playlist.title)” khỏi thư viện?"
         case .saveQueue: "Lưu hàng đợi thành playlist"
         case .clearQueue: "Xoá hàng đợi?"
         case .update(let release): "Cập nhật lên HA Music \(release.version)?"
+        case .tag: ""
         }
     }
 
@@ -239,6 +253,7 @@ private struct DialogPanel: View {
         switch dialog {
         case .create(let items) where !items.isEmpty:
             items.count == 1 ? "“\(items[0].name)” sẽ được thêm vào." : "\(items.count) mục đã chọn sẽ được thêm vào."
+        case .delete(let playlist) where playlist.isSavedRadio: "Radio biến mất khỏi mục Radio trên mọi thiết bị. Các bài hát vẫn còn."
         case .delete(let playlist):
             playlist.isMyPlaylist ? "Playlist bị xoá hẳn trên server, không hoàn tác được. Các bài hát vẫn còn." : "Playlist gốc trên dịch vụ nhạc không bị xoá."
         case .clearQueue: "Nhạc đang phát sẽ dừng."
@@ -258,6 +273,7 @@ private struct DialogPanel: View {
         case .delete(let playlist): playlist.isMyPlaylist ? "Xoá" : "Bỏ khỏi thư viện"
         case .clearQueue: "Xoá hàng đợi"
         case .update: "Cập nhật"
+        case .tag: ""
         }
     }
 }
@@ -282,10 +298,14 @@ extension Store {
         if item.kind != .radio, !item.isDynamic {
             let noun = [MediaKind.album: "album", .artist: "nghệ sĩ", .playlist: "playlist"][item.kind ?? .track] ?? "bài"
             list += [.divider, .action("Radio theo \(noun) này", "dot.radiowaves.left.and.right") { self.startRadio(item) }]
+            list.append(.action("Lưu radio theo \(noun) này", "plus.circle") { self.saveRadio(item) })
             if item.kind == .track { list.append(.action("Xem bài cùng style", "sparkles") { self.go(.similar(item)) }) }
         }
         list += [.divider, .action(isLiked(item) ? "Bỏ thích" : "Thích", isLiked(item) ? "heart.slash" : "heart") { self.toggleLike(item) }]
         if [.track, .album, .playlist].contains(item.kind) { list.append(.submenu("Thêm vào playlist", "music.note.list", addMenu([item]))) }
+        if [.track, .album, .playlist].contains(item.kind), !item.isDynamic {
+            list.append(.action(item.kind == .track ? "Gắn thể loại…" : "Gắn thể loại cho mọi bài…", "tag") { self.dialog = .tag([item]) })
+        }
         if item.provider != "library" { list.append(.action("Lưu vào thư viện", "square.and.arrow.down") { self.saveToLibrary(item) }) }
         if item.kind == .track || item.kind == .album {
             let artists = (item.artists ?? []).filter { $0.uri != nil }
@@ -337,7 +357,13 @@ extension Store {
                 self.setAutoplay(self.queue?.autoplay != true)
             },
         ]
-        if let song { list.append(.action("Radio theo bài đang phát", "dot.radiowaves.left.and.right") { self.startRadio(song) }) }
+        if let song {
+            list += [
+                .action("Radio theo bài đang phát", "dot.radiowaves.left.and.right") { self.startRadio(song) },
+                .action("Lưu radio theo bài đang phát", "plus.circle") { self.saveRadio(song) },
+                .action("Gắn thể loại cho bài đang phát…", "tag") { self.dialog = .tag([song]) },
+            ]
+        }
         return list + [
             .divider,
             .action("Lưu thành playlist…", "square.and.arrow.down", disabled: current == nil) { self.dialog = .saveQueue },
@@ -354,6 +380,7 @@ extension Store {
         list.append(.divider)
         if media.kind == .track { list.append(.action("Radio theo bài này", "dot.radiowaves.left.and.right") { self.startRadio(media) }) }
         list.append(.submenu("Thêm vào playlist", "music.note.list", addMenu([media])))
+        if media.kind == .track { list.append(.action("Gắn thể loại…", "tag") { self.dialog = .tag([media]) }) }
         list.append(.action(isLiked(media) ? "Bỏ thích" : "Thích", isLiked(media) ? "heart.slash" : "heart") { self.toggleLike(media) })
         return list
     }

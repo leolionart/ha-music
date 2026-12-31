@@ -138,7 +138,7 @@ struct Header: View {
         case .favorites: "Yêu thích"
         case .library(let kind): kind.label
         // trang đã có tên lớn bên dưới
-        case .collection(let item): item.kind?.label ?? ""
+        case .collection(let item): item.kindLabel
         case .similar: "Cùng style"
         case .search: "Tìm kiếm"
         }
@@ -201,7 +201,7 @@ struct Sidebar: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     line("Yêu thích", "heart", .favorites(.track))
                     ForEach(MediaKind.allCases, id: \.self) { line($0.label, $0.symbol, .library($0)) }
-                    group("Playlist yêu thích", store.playlists.filter(store.isLiked), $showLiked)
+                    group("Playlist yêu thích", store.playlists.filter { store.isLiked($0) && !$0.isSavedRadio }, $showLiked)
                     group("Playlist của tôi", others(.mine), $showMine, creates: true)
                     group("Đã lưu từ dịch vụ", others(.saved), $showSaved)
                     group("Mặc định, không xoá được", others(.system), $showSystem)
@@ -221,7 +221,7 @@ struct Sidebar: View {
     }
 
     private func others(_ origin: MediaItem.PlaylistOrigin) -> [MediaItem] {
-        store.playlists.filter { $0.origin == origin && !store.isLiked($0) }
+        store.playlists.filter { $0.origin == origin && !store.isLiked($0) && !$0.isSavedRadio }
     }
 
     /// Các tab con của Yêu thích đều tính là mục Yêu thích.
@@ -314,4 +314,10 @@ extension MediaKind {
         case .radio: "dot.radiowaves.left.and.right"
         }
     }
+}
+
+extension MediaItem {
+    /// Radio đã lưu là playlist trên server, nhưng với người dùng thì vẫn là radio.
+    var kindLabel: String { isSavedRadio ? MediaKind.radio.label : kind?.label ?? "" }
+    var symbol: String { isSavedRadio ? MediaKind.radio.symbol : kind?.symbol ?? "music.note" }
 }

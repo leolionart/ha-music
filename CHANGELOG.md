@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Phím media trên bàn phím, tai nghe và Control Center điều khiển được nhạc khi đang ở app khác.
+- Gắn thể loại cho bài, album hay cả playlist, lưu cố định trên Music Assistant. Bài cùng style và radio dùng nhãn này.
+- Lưu radio theo bài, album, nghệ sĩ, playlist hoặc thể loại; danh sách nằm trong mục Radio.
+- Ô "Lọc danh sách" đổi thành menu: sắp xếp, chọn thể loại, chỉ mục đã nghe. App nhớ lựa chọn của từng trang.
+
 ## 0.3.1
 
 - Bản tải từ GitHub có chữ ký cố định, macOS không hỏi lại quyền Keychain sau mỗi lần cập nhật (bản này còn hỏi một lần cuối).

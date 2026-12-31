@@ -25,6 +25,10 @@ final class Store {
     private(set) var queueItems: [QueueItem] = []
     private(set) var progress = Progress(elapsed: 0, at: .now, running: false)
     private(set) var playlists: [MediaItem] = []
+    /// Các thể loại đang có bài.
+    private(set) var genres: [MediaItem] = []
+    /// Tăng mỗi lần gắn thể loại, để trang đang mở tải lại.
+    var tagEdits = 0
     /// Trạng thái thích mới hơn dữ liệu đã tải, theo uri.
     private(set) var likes: [String: Bool] = [:]
 
@@ -129,7 +133,7 @@ final class Store {
         client?.close()
         client = nil
         if let address { Credentials.remove(for: address.base.absoluteString) }
-        players = []; queues = [:]; queueItems = []; playlists = []; likes = [:]; history = []
+        players = []; queues = [:]; queueItems = []; playlists = []; genres = []; likes = [:]; history = []
         palette = nil; showNowPlaying = false; showQueue = false; dialog = nil
         ArtworkLoader.shared.clear()
         phase = .signedOut
@@ -190,6 +194,7 @@ final class Store {
             self.scheduleRetry()
         }
         likes = [:]
+        reloadGenres()
         delay = 1
         choosePlayer()
         syncProgress()
@@ -282,6 +287,10 @@ final class Store {
                   !Task.isCancelled else { return }
             queueItems = items
         }
+    }
+
+    func reloadGenres() {
+        Task { if let list = try? await client?.genres() { genres = list } }
     }
 
     func reloadPlaylists() {

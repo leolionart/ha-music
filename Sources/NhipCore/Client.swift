@@ -182,10 +182,11 @@ public final class Client {
 
     public static let pageSize = 500
 
-    public func library(_ kind: MediaKind, favorite: Bool? = nil, search: String = "", offset: Int = 0) async throws -> [MediaItem] {
-        var args: [String: Any] = ["limit": Self.pageSize, "offset": offset]
+    public func library(_ kind: MediaKind, favorite: Bool? = nil, filter: LibraryFilter = LibraryFilter(), offset: Int = 0) async throws -> [MediaItem] {
+        var args: [String: Any] = ["limit": Self.pageSize, "offset": offset, "order_by": filter.sort.rawValue]
         if let favorite { args["favorite"] = favorite }
-        if !search.isEmpty { args["search"] = search }
+        if filter.playedOnly { args["played_only"] = true }
+        if let genre = filter.genre.flatMap({ Int($0) }) { args["genre"] = [genre] }
         return try await list("music/\(kind.path)/library_items", args, of: MediaItem.self)
     }
 
@@ -286,7 +287,94 @@ public final class Client {
 
     // MARK: Gợi ý
 
+    /// Bài cùng thể loại trong thư viện, rồi tới gợi ý của nguồn nhạc. Thể loại quá rộng thì xếp cuối.
     public func similar(to track: MediaItem, limit: Int = 50) async throws -> [MediaItem] {
+        var scores: [String: Double] = [:], close: [MediaItem] = [], broad: [MediaItem] = []
+        let most = 200
+        for genre in ((try? await genres(of: track)) ?? []).prefix(6) {
+            guard let songs = try? await tracks(inGenre: genre, limit: most) else { continue }
+            for song in songs where !song.isSame(as: track) {
+                if scores[song.uri] == nil { if songs.count < most { close.append(song) } else { broad.append(song) } }
+                // thể loại càng ít bài thì càng nói đúng style
+                scores[song.uri, default: 0] += 1 / Double(songs.count)
+            }
+        }
+        close = Array(close.enumerated().sorted { (-scores[$0.element.uri]!, $0.offset) < (-scores[$1.element.uri]!, $1.offset) }.map(\.element).prefix(limit))
+        var result = close
+        do {
+            for song in try await suggestions(for: track, limit: limit) where !result.contains(where: song.isSame) { result.append(song) }
+        } catch where !scores.isEmpty {}
+        for song in broad.prefix(limit) where !result.contains(where: song.isSame) { result.append(song) }
+        return result
+    }
+
+    /// Gốc để dựng radio. Nguồn nhạc không có gợi ý thì dùng thể loại hẹp nhất của bài;
+    /// không có cả hai thì trả nil, vì server sẽ chèn bài ngẫu nhiên.
+    public func radioSeed(for item: MediaItem) async throws -> MediaItem? {
+        guard item.kind == .track else { return item }
+        if let found = try? await suggestions(for: item, limit: 1), !found.isEmpty { return item }
+        var best: (MediaItem, Int)?
+        for genre in try await genres(of: item) {
+            let count = try await tracks(inGenre: genre, limit: 200).count
+            if count > 1, count < best?.1 ?? .max { best = (genre, count) }
+        }
+        return best?.0
+    }
+
+    /// Lưu radio vào thư viện của server, nên mọi thiết bị đều thấy.
+    public func saveRadio(_ seed: MediaItem) async throws {
+        try await run("music/library/add_item", ["item": Self.radioURI(seed)])
+    }
+
+    // MARK: Thể loại
+
+    /// Các thể loại đang có bài.
+    public func genres() async throws -> [MediaItem] {
+        try await list("music/genres/library_items", ["media_type": "track", "limit": Self.pageSize, "order_by": "sort_name"], of: MediaItem.self)
+    }
+
+    public func genres(of track: MediaItem) async throws -> [MediaItem] {
+        guard let id = try await libraryId(of: track, adding: false) else { return [] }
+        return try await list("music/genres/genres_for_media_item", ["media_type": "track", "media_id": id], of: MediaItem.self)
+    }
+
+    /// Lấy thể loại theo tên, chưa có thì tạo.
+    public func genre(named name: String) async throws -> MediaItem {
+        let found = try await list("music/genres/library_items", ["search": name, "hide_empty": false, "limit": Self.pageSize], of: MediaItem.self)
+        if let same = found.first(where: { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }) { return same }
+        return try await get("music/genres/add", [
+            "item": ["item_id": "0", "provider": "library", "name": name, "media_type": "genre", "provider_mappings": [Any]()] as [String: Any],
+        ], as: MediaItem.self)
+    }
+
+    /// Nhãn gắn tay nằm trong cơ sở dữ liệu của server và còn nguyên sau khi quét lại thư viện.
+    public func tag(_ track: MediaItem, add: [MediaItem], remove: [MediaItem] = []) async throws {
+        guard let id = try await libraryId(of: track, adding: !add.isEmpty) else { return }
+        for genre in add {
+            // đã từng gỡ thì phải bỏ dấu loại trừ, không thì lần quét sau hai bên trái nhau
+            try? await run("music/genres/remove_genre_exclusion", ["genre_id": genre.itemId, "media_type": "track", "media_id": id])
+            try await run("music/genres/add_media_mapping", ["genre_id": genre.itemId, "media_type": "track", "media_id": id])
+        }
+        for genre in remove {
+            // chỉ xoá nhãn thì nhãn của nguồn nhạc sẽ quay lại ở lần quét sau
+            try await run("music/genres/exclude_genre_from_media_item", ["genre_id": genre.itemId, "media_type": "track", "media_id": id])
+        }
+    }
+
+    private func tracks(inGenre genre: MediaItem, limit: Int) async throws -> [MediaItem] {
+        guard let id = Int(genre.itemId) else { return [] }
+        return try await list("music/tracks/library_items", ["genre": [id], "limit": limit, "order_by": "random"], of: MediaItem.self)
+    }
+
+    /// Thể loại gắn theo mã thư viện, còn bài trong playlist lại mang mã của nguồn nhạc.
+    private func libraryId(of track: MediaItem, adding: Bool) async throws -> String? {
+        if track.provider == "library" { return track.itemId }
+        let known = try await item(uri: track.uri)
+        if known.provider == "library" { return known.itemId }
+        return adding ? try await get("music/library/add_item", ["item": track.uri], as: MediaItem.self).itemId : nil
+    }
+
+    private func suggestions(for track: MediaItem, limit: Int) async throws -> [MediaItem] {
         try await list("music/tracks/similar_tracks", [
             "item_id": track.itemId, "provider_instance_id_or_domain": track.provider, "allow_lookup": true, "limit": limit,
         ], of: MediaItem.self)

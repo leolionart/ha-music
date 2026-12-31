@@ -31,6 +31,8 @@ enum Preview {
                 if env["NHIP_SWITCH"] != nil { try await switchMini(store, window, folder); exit(0) }
                 if env["NHIP_LOCAL"] != nil { try await local(store, window, folder); exit(0) }
                 if env["NHIP_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
+                if env["NHIP_MEDIA"] != nil { try await media(store); exit(0) }
+                if env["NHIP_STYLE"] != nil { try await style(store, window, folder); exit(0) }
                 if env["NHIP_README"] != nil { return try await readme(store, window, folder) }
                 try await shot(window, folder, "1-yeu-thich")
                 store.go(.library(.track))
@@ -191,7 +193,7 @@ enum Preview {
         await store.local.stop()
     }
 
-    /// NHIP_FIELDS=1: bấm vào ô lọc và ô tìm kiếm, không được hiện nền trắng của ô nhập hệ thống.
+    /// NHIP_FIELDS=1: bấm vào ô tìm kiếm, không được hiện nền trắng của ô nhập hệ thống.
     private static func fields(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         store.go(.library(.track))
         try await Task.sleep(for: .seconds(1))
@@ -213,7 +215,7 @@ enum Preview {
             print(name == songs[row].name && store.queue?.shuffle == true ? "đạt:" : "HỎNG:", "bấm", songs[row].name, "→ phát", name)
         }
         if !wasShuffled { store.toggleShuffle() }
-        for (name, x, y) in [("18-o-loc", 340.0, 80.0), ("19-o-tim-kiem", size.width - (store.showQueue ? store.theme.queueWidth + 160 : 160), 29.0)] {
+        for (name, x, y) in [("19-o-tim-kiem", size.width - (store.showQueue ? store.theme.queueWidth + 160 : 160), 29.0)] {
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
@@ -390,6 +392,62 @@ enum Preview {
             list.reflectScrolledClipView(list.contentView)
         }
         view?.subviews.forEach { scroll($0, by: y) }
+    }
+
+    /// NHIP_MEDIA=1: khai báo với macOS rồi giữ mở 25 giây, để gửi thử lệnh media từ tiến trình khác.
+    private static func media(_ store: Store) async throws {
+        guard let player = store.players.first(where: { $0.available && $0.name == "Phòng khách" }) else { exit(3) }
+        store.select(player)
+        store.play(Array(try await store.client?.library(.track).prefix(5) ?? []))
+        try await Task.sleep(for: .seconds(2))
+        let keys = MediaKeys(store)
+        var last = ""
+        for _ in 0..<250 {
+            let now = "\(store.isPlaying ? "phát" : "dừng") \(store.current?.title ?? "không có")"
+            if now != last { print(now); fflush(stdout); last = now }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        withExtendedLifetime(keys) {}
+    }
+
+    /// NHIP_STYLE=1: menu lọc, gắn thể loại, bài cùng style, lưu radio. Tạo rồi tự xoá dữ liệu thử.
+    private static func style(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        func check(_ what: String, _ ok: () -> Bool) async throws {
+            for _ in 0..<100 { if ok() { return print("đạt:", what) }; try await Task.sleep(for: .milliseconds(100)) }
+            print("HỎNG:", what, store.message ?? "")
+        }
+        let name = "Drill thử"
+        let songs = Array(try await store.client?.library(.track).filter { !$0.aliases.contains { $0.hasPrefix("test") } }.prefix(6) ?? [])
+        store.go(.library(.track))
+        try await Task.sleep(for: .seconds(1))
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: 300, y: window.contentView!.bounds.height - 78), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+        }
+        try await shot(window, folder, "30-menu-loc")
+        NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                         context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!, atStart: false)
+        store.go(.library(.radio))
+        store.tag(songs, add: [name], remove: [])
+        try await check("gắn thể loại") { store.genres.contains { $0.name == name } }
+        store.dialog = .tag([songs[0]])
+        try await shot(window, folder, "31-gan-the-loai")
+        store.dialog = nil
+        store.go(.similar(songs[0]))
+        try await shot(window, folder, "32-cung-style")
+        store.go(.library(.radio))
+        store.saveRadio(songs[0])
+        try await check("lưu radio") { store.playlists.contains { $0.isSavedRadio && $0.title == name } }
+        try await shot(window, folder, "33-radio")
+        if let radio = store.playlists.first(where: { $0.isSavedRadio && $0.title == name }) {
+            store.go(.collection(radio))
+            try await shot(window, folder, "34-trang-radio")
+            store.delete(radio)
+            try await check("bỏ radio") { !store.playlists.contains { $0.uri == radio.uri } }
+        }
+        if let genre = store.genres.first(where: { $0.name == name }) { try await store.client?.removeFromLibrary(genre) }
+        store.go(.library(.radio))
+        try await shot(window, folder, "35-radio-trong")
     }
 
     private static func shot(_ window: NSWindow, _ folder: URL, _ name: String) async throws {

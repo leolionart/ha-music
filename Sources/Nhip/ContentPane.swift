@@ -61,9 +61,16 @@ struct LibraryPage: View {
     let kind: MediaKind
     let favorite: Bool
     @State private var pager = Pager()
-    @State private var filter = ""
+    @State private var radios: [MediaItem] = []
+    @State private var filter: LibraryFilter
 
-    private struct Key: Equatable { let filter: String; let ready: Bool; let playlists: [String] }
+    init(kind: MediaKind, favorite: Bool) {
+        self.kind = kind
+        self.favorite = favorite
+        _filter = State(initialValue: .saved(kind))
+    }
+
+    private struct Key: Equatable { let filter: LibraryFilter; let tags: Int; let ready: Bool; let playlists: [String] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -74,26 +81,22 @@ struct LibraryPage: View {
             }
         }
         .overlay { ListStatus(pager: pager, empty: emptyText, isEmpty: shown.isEmpty) }
-        .task(id: Key(filter: filter, ready: store.phase == .ready, playlists: kind == .playlist ? store.playlists.map { $0.uri + $0.name } : [])) {
+        .task(id: Key(filter: filter, tags: filter.genre == nil ? 0 : store.tagEdits, ready: store.phase == .ready, playlists: kind == .playlist || kind == .radio ? store.playlists.map { $0.uri + $0.name } : [])) {
             guard let client = store.client else { return }
-            if !filter.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
-            guard !Task.isCancelled else { return }
             let (kind, favorite, filter) = (kind, favorite, filter)
-            await pager.reset { try await client.library(kind, favorite: favorite ? true : nil, search: filter, offset: $0) }
+            await pager.reset { try await client.library(kind, favorite: favorite ? true : nil, filter: filter, offset: $0) }
         }
+        .task(id: Key(filter: filter, tags: 0, ready: store.phase == .ready, playlists: kind == .radio ? store.playlists.map(\.uri) : [])) {
+            guard kind == .radio, let client = store.client else { return }
+            // radio đã lưu nằm trong playlist của server
+            let list = try? await client.library(.playlist, favorite: favorite ? true : nil, filter: filter)
+            if let list, !Task.isCancelled { radios = list.filter(\.isSavedRadio) }
+        }
+        .onChange(of: filter) { filter.save(kind) }
     }
 
     private var filterBar: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
-            TextField("Lọc danh sách", text: $filter).textFieldStyle(.plain)
-            if !filter.isEmpty {
-                Button("Xoá lọc", systemImage: "xmark.circle.fill") { filter = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.primary.opacity(0.07), in: .capsule)
-        .frame(width: 220).padding(.horizontal, 8).padding(.vertical, 8)
+        FilterButton(kind: kind, filter: $filter).padding(.horizontal, 8).padding(.vertical, 8)
     }
 
     /// Đủ chỗ thì các thẻ của Yêu thích nằm cùng hàng với ô lọc, chật thì xuống hàng.
@@ -113,15 +116,21 @@ struct LibraryPage: View {
             Spacer(minLength: 0)
             if kind == .playlist {
                 Button("Playlist mới", systemImage: "plus") { store.dialog = .create(adding: []) }.buttonStyle(.pill).padding(.trailing, 12)
+            } else if kind == .radio, !favorite {
+                MenuButton { store.newRadioMenu() } label: { Label("Radio mới", systemImage: "plus") }.buttonStyle(.pill).padding(.trailing, 12)
             }
         }
     }
 
     /// Bỏ thích ở đây thì bài biến mất ngay, không cần tải lại.
-    private var shown: [MediaItem] { favorite ? pager.items.filter { store.likeOverride($0) != false } : pager.items }
+    private var shown: [MediaItem] {
+        let all = kind == .radio ? radios + pager.items : kind == .playlist ? pager.items.filter { !$0.isSavedRadio } : pager.items
+        return favorite ? all.filter { store.likeOverride($0) != false } : all
+    }
 
     private var emptyText: String {
-        if !filter.isEmpty { return "Không có kết quả cho “\(filter)”." }
+        if filter.genre != nil || filter.playedOnly { return "Không có mục nào khớp bộ lọc." }
+        if kind == .radio, !favorite { return "Chưa có radio nào.\nBấm Radio mới để chọn thể loại, hoặc bấm chuột phải vào một bài rồi chọn Lưu radio." }
         return favorite ? "Bấm hình trái tim cạnh một mục để thêm vào đây." : "Thư viện chưa có \(kind.label.lowercased())."
     }
 }
@@ -134,7 +143,7 @@ struct ListStatus: View {
     var body: some View {
         if isEmpty {
             if pager.loading { Spinner() }
-            else { Text(pager.error ?? empty).foregroundStyle(.secondary) }
+            else { Text(pager.error ?? empty).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24) }
         }
     }
 }
@@ -190,9 +199,9 @@ struct CollectionPage: View {
 
     private var hero: some View {
         HStack(alignment: .bottom, spacing: narrow ? 20 : 28) {
-            GlowArtwork(image: item.artwork ?? pager.items.first?.artwork, size: narrow ? 140 : 190, symbol: item.kind?.symbol ?? "music.note", spread: 1.72)
+            GlowArtwork(image: item.artwork ?? pager.items.first?.artwork, size: narrow ? 140 : 190, symbol: item.symbol, spread: 1.72)
             VStack(alignment: .leading, spacing: 8) {
-                Text(item.kind?.label ?? "").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                Text(item.kindLabel).font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 Text(item.title).font(.system(size: narrow ? 26 : 34, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
                 if !item.subtitle.isEmpty { Text(item.subtitle).font(.title3).foregroundStyle(.secondary).lineLimit(1) }
                 GlassEffectContainer {
@@ -232,8 +241,8 @@ struct SimilarPage: View {
 
     var body: some View {
         TrackList(tracks: pager.items, container: nil, header: AnyView(header)) {}
-            .overlay { ListStatus(pager: pager, empty: "Nguồn nhạc của bài này không có gợi ý bài tương tự.", isEmpty: pager.items.isEmpty) }
-            .task(id: store.phase == .ready) {
+            .overlay { ListStatus(pager: pager, empty: "Chưa biết style của bài này.\nGắn thể loại để app tìm bài cùng thể loại trong thư viện.", isEmpty: pager.items.isEmpty) }
+            .task(id: [store.phase == .ready ? 1 : 0, store.tagEdits]) {
                 guard let client = store.client else { return }
                 let seed = seed
                 await pager.reset { $0 == 0 ? try await client.similar(to: seed) : [] }
@@ -249,6 +258,7 @@ struct SimilarPage: View {
                 Text(seed.artistLine).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
+            Button("Gắn thể loại", systemImage: "tag") { store.dialog = .tag([seed]) }.buttonStyle(.pill)
             Button("Phát radio", systemImage: "dot.radiowaves.left.and.right") { store.startRadio(seed) }.buttonStyle(.pillProminent)
             MenuButton { store.addMenu(pager.items) } label: { Label("Thêm vào playlist", systemImage: "music.note.list") }.buttonStyle(.pill).disabled(pager.items.isEmpty)
         }
@@ -428,7 +438,7 @@ struct ItemRow: View {
             Button(action: open) {
                 HStack(spacing: 12) {
                     if theme.artworkSize > 0 {
-                        Artwork(image: item.artwork, size: theme.artworkSize, symbol: item.kind?.symbol ?? "music.note")
+                        Artwork(image: item.artwork, size: theme.artworkSize, symbol: item.symbol)
                             .overlay {
                                 if hovering || isCurrent {
                                     RoundedRectangle(cornerRadius: min(theme.cornerRadius, theme.artworkSize / 2), style: .continuous).fill(.black.opacity(0.45))
@@ -519,7 +529,7 @@ struct Card: View {
         let isArtist = item.kind == .artist
         VStack(alignment: .leading, spacing: 8) {
             Button { item.kind == .radio ? store.play([item]) : store.go(.collection(item)) } label: {
-                Artwork(image: item.artwork, size: size, symbol: item.kind?.symbol ?? "music.note",
+                Artwork(image: item.artwork, size: size, symbol: item.symbol,
                         corner: isArtist ? size / 2 : max(store.theme.cornerRadius, size * 0.07),
                         seed: item.kind == .playlist ? item.name : nil)
                     .shadow(color: .black.opacity(hovering ? 0.35 : 0.18), radius: hovering ? 14 : 7, y: hovering ? 8 : 4)

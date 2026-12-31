@@ -19,7 +19,9 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 - Thích / bỏ thích bài hát, album, nghệ sĩ, playlist, radio ở mọi nơi
 - Thư viện, tìm kiếm, mở nghệ sĩ và album của bài
 - Quản lý playlist: tạo, đổi tên, xoá, thêm bài hoặc cả album; chọn nhiều bài để bỏ hoặc chép sang playlist khác, kéo để sắp xếp
-- Radio theo bài, album, nghệ sĩ hay playlist; danh sách bài cùng style với bài đang phát; hết hàng đợi thì tự phát tiếp
+- Phím media trên bàn phím, tai nghe và Control Center điều khiển được cả khi đang ở app khác
+- Lọc theo thể loại, sắp xếp theo tên, mới thêm, mới nghe, nghe nhiều; app nhớ lựa chọn của từng trang
+- Radio theo bài, album, nghệ sĩ, playlist hay thể loại, lưu lại được trong mục Radio; danh sách bài cùng style với bài đang phát; hết hàng đợi thì tự phát tiếp
 - Playlist có ảnh minh hoạ, chia nhóm: của tôi, đã lưu từ dịch vụ, mặc định (có ổ khoá, không xoá được)
 - Icon chất lượng: vòng sóng viền là Lossless, vàng đặc là Hi-Res, rê chuột để xem định dạng
 - Hàng đợi (cả trong màn Đang phát), lưu thành playlist, chuyển nhạc sang loa khác, tua, trộn bài, lặp lại, âm lượng, chọn loa
@@ -44,7 +46,10 @@ Nguồn nén sẵn như YouTube Music thì chất lượng vẫn là của ngu�
 
 ## Nhạc cùng style
 
-HA Music không tự đoán thể loại. Gợi ý lấy từ nguồn nhạc của chính bài đó qua Music Assistant (YouTube Music, Spotify, Deezer, Apple Music, SoundCloud…), nên đang nghe drill thì ra nhạc gần drill theo cách dịch vụ đó hiểu. File nhạc trong máy không có gợi ý, trừ khi cài plugin Sonic Similarity trên server.
+Gợi ý lấy từ hai nơi: thể loại gắn trên bài trong thư viện, rồi tới nguồn nhạc của bài đó (YouTube Music, Spotify, Deezer, Apple Music, SoundCloud…). HA Music không tự nghe để đoán thể loại.
+
+- **Gắn thể loại:** bấm chuột phải vào bài, chọn **Gắn thể loại…** rồi gõ, ví dụ Drill. Làm trên album hay playlist thì gắn cho mọi bài bên trong. Nhãn lưu trên Music Assistant, không mất khi quét lại thư viện và mọi thiết bị đều thấy. Cần tài khoản có quyền quản lý thư viện; bài chưa có trong thư viện sẽ được lưu vào.
+- **Lưu radio:** bấm chuột phải, chọn **Lưu radio**, hoặc bấm **Radio mới** trong mục Radio để chọn thể loại. Đài radio trên mạng lưu vào thư viện cũng nằm ở đây.
 
 - **Radio:** bấm chuột phải vào bài, hoặc `⇧⌘R` cho bài đang phát. Bài đang nghe không bị ngắt, server tự nối bài mới mãi.
 - **Cùng style:** thẻ cạnh Hàng đợi, đổi theo bài đang phát.

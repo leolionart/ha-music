@@ -319,7 +319,7 @@ struct SimilarPane: View {
     @Environment(Store.self) private var store
     @State private var pager = Pager()
 
-    private struct Key: Equatable { let uri: String?; let ready: Bool }
+    private struct Key: Equatable { let uri: String?; let ready: Bool; let tags: Int }
 
     var body: some View {
         let seed = store.current?.media.flatMap { $0.kind == .track ? $0 : nil }
@@ -344,11 +344,15 @@ struct SimilarPane: View {
             }
             .listStyle(.plain).scrollContentBackground(.hidden).scrollEdgeEffectStyle(.soft, for: .top)
             .overlay {
-                ListStatus(pager: pager, empty: seed == nil ? "Phát một bài để xem gợi ý." : "Nguồn nhạc của bài này không có gợi ý bài tương tự.", isEmpty: pager.items.isEmpty)
-                    .multilineTextAlignment(.center).padding(24)
+                VStack(spacing: 0) {
+                    ListStatus(pager: pager, empty: seed == nil ? "Phát một bài để xem gợi ý." : "Chưa biết style của bài này.\nGắn thể loại để app tìm bài cùng thể loại trong thư viện.", isEmpty: pager.items.isEmpty)
+                    if let seed, pager.items.isEmpty, !pager.loading {
+                        Button("Gắn thể loại", systemImage: "tag") { store.dialog = .tag([seed]) }.buttonStyle(.pill)
+                    }
+                }
             }
         }
-        .task(id: Key(uri: seed?.uri, ready: store.phase == .ready)) {
+        .task(id: Key(uri: seed?.uri, ready: store.phase == .ready, tags: store.tagEdits)) {
             let client = store.client
             await pager.reset { offset in
                 guard let client, let seed, offset == 0 else { return [] }

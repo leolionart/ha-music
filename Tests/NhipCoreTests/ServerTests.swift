@@ -228,6 +228,55 @@ private let env = ProcessInfo.processInfo.environment
         #expect(try await state().autoplay)
     }
 
+    /// Bài của nguồn không có gợi ý: gắn thể loại xong thì có bài cùng style, và radio chỉ lấy bài cùng thể loại.
+    @Test func genreDrivesSimilarAndSavedRadio() async throws {
+        guard let queue = env["NHIP_TEST_RADIO_PLAYER"] else { return }
+        let client = try await connect()
+        defer { client.close() }
+        let songs = Array(try await client.library(.track).filter { !$0.aliases.contains { $0.hasPrefix("test") } }.prefix(6))
+        try #require(songs.count == 6)
+        for song in songs { #expect(try await client.radioSeed(for: song) == nil) }
+        let genre = try await client.genre(named: "Drill \(UUID().uuidString.prefix(6))")
+        #expect(try await client.genre(named: genre.name.uppercased()).itemId == genre.itemId, "không tạo trùng thể loại")
+        for song in songs { try await client.tag(song, add: [genre]) }
+        #expect(try await client.genres().contains { $0.itemId == genre.itemId })
+        #expect(try await client.genres(of: songs[0]).map(\.itemId) == [genre.itemId])
+        #expect(Set(try await client.similar(to: songs[0]).map(\.uri)) == Set(songs.dropFirst().map(\.uri)))
+        #expect(try await client.library(.track, filter: LibraryFilter(genre: genre.itemId)).count == 6)
+
+        let seed = try #require(try await client.radioSeed(for: songs[0]))
+        #expect(seed.itemId == genre.itemId)
+        try await client.saveRadio(seed)
+        let radio = try #require(try await client.library(.playlist).first { $0.isSavedRadio && $0.title == genre.name })
+        #expect(radio.origin == .saved && radio.isDynamic)
+        try await client.play([radio.uri], on: queue, option: .replace)
+        try await Task.sleep(for: .seconds(2))
+        let items = try await client.list("player_queues/items", ["queue_id": queue, "limit": 50, "offset": 0], of: QueueItem.self)
+        let known = Set(songs.map(\.name))
+        #expect(items.count >= 3 && items.allSatisfy { known.contains($0.media?.name ?? "") }, "radio lẫn bài khác: \(items.map(\.title))")
+        try await client.run("player_queues/clear", ["queue_id": queue])
+        try await client.removeFromLibrary(radio)
+
+        try await client.tag(songs[0], add: [], remove: [genre])
+        #expect(try await client.genres(of: songs[0]).isEmpty)
+        try await client.tag(songs[0], add: [genre])
+        #expect(try await client.genres(of: songs[0]).count == 1, "gỡ rồi vẫn gắn lại được")
+        for song in songs { try await client.tag(song, add: [], remove: [genre]) }
+        try await client.removeFromLibrary(genre)
+    }
+
+    @Test func librarySorting() async throws {
+        let client = try await connect()
+        defer { client.close() }
+        for kind in MediaKind.allCases {
+            for sort in LibraryFilter.Sort.allCases where sort != .artist || kind == .track || kind == .album {
+                _ = try await client.library(kind, filter: LibraryFilter(sort: sort))
+            }
+        }
+        let played = try await client.library(.track, filter: LibraryFilter(playedOnly: true)).count
+        #expect(try await played < client.library(.track).count)
+    }
+
     @Test func volume() async throws {
         guard let id = env["NHIP_TEST_VOLUME_PLAYER"] else { return }
         let client = try await connect()

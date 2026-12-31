@@ -7,7 +7,7 @@ source scripts/env.sh
 
 name="HA Music"
 app="build/$name.app"
-version=0.3.1
+version=0.4.0
 identity="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/"/{print $2; exit}')}"
 
 swift build -c release --product Nhip

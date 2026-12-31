@@ -132,13 +132,17 @@ public struct MediaItem: Decodable, Hashable, Sendable {
     }
 
     public var kind: MediaKind? { MediaKind(rawValue: mediaType) }
+    /// Radio đã lưu: server coi nó là playlist tự đổi bài.
+    public var isSavedRadio: Bool { kind == .playlist && aliases.contains { $0.hasPrefix("radio_playlist") } }
     public var title: String {
+        if isSavedRadio { return name.replacing(" Endless Mix", with: "") }
         guard let version, !version.isEmpty else { return name }
         return "\(name) (\(version))"
     }
     public var artistLine: String { (artists ?? []).map(\.name).joined(separator: ", ") }
     public var subtitle: String {
         switch kind {
+        case .playlist where isSavedRadio: "Radio tự đổi bài"
         case .playlist:
             switch origin {
             case .system: "Mặc định, tự cập nhật"
@@ -315,4 +319,22 @@ public func clock(_ seconds: Double) -> String {
     guard seconds.isFinite, seconds >= 0 else { return "0:00" }
     let s = Int(seconds)
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+}
+
+/// Cách sắp xếp và lọc một trang thư viện.
+public struct LibraryFilter: Codable, Equatable, Sendable {
+    public enum Sort: String, Codable, CaseIterable, Sendable {
+        case name = "sort_name", artist = "artist_name", added = "timestamp_added_desc", recent = "last_played_desc", most = "play_count_desc"
+    }
+
+    public var sort: Sort
+    /// Mã thể loại trong thư viện.
+    public var genre: String?
+    public var playedOnly: Bool
+
+    public init(sort: Sort = .name, genre: String? = nil, playedOnly: Bool = false) {
+        self.sort = sort
+        self.genre = genre
+        self.playedOnly = playedOnly
+    }
 }

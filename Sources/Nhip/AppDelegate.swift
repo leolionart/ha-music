@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var keys: Any?
+    private var mediaKeys: MediaKeys?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         openWindow()
         NSApp.activate()
         observeStatusItem()
+        mediaKeys = MediaKeys(store)
         keys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
             let focus = event.type == .keyDown && (event.keyCode == 48 || self?.store.keyboardFocus == true)
             if self?.store.keyboardFocus != focus { self?.store.keyboardFocus = focus }

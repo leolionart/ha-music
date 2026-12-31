@@ -7,6 +7,8 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | WebSocket, model, địa chỉ server, nội suy vị trí phát | `Sources/NhipCore/` |
 | Trạng thái app và mọi thao tác | `Sources/Nhip/Store.swift` |
 | Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/Nhip/Playlists.swift` |
+| Menu lọc, gắn thể loại, radio theo thể loại | `Sources/Nhip/Genres.swift` |
+| Phím media và Control Center | `Sources/Nhip/MediaKeys.swift` |
 | Phát nhạc trên máy này (giao thức Sendspin) | `Sources/NhipCore/LocalPlayer.swift` |
 | Cập nhật trong app từ GitHub Releases | `Sources/NhipCore/Updater.swift`, `Sources/Nhip/Updates.swift` |
 | Thông số giao diện, đọc `theme.json` | `Sources/Nhip/Theme.swift` |
@@ -60,7 +62,10 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Loại playlist** (`MediaItem.origin`): nguồn `builtin` và `is_editable = false` là playlist mặc định; `is_editable = true` là của người dùng. Không đoán theo tên.
 - **Sửa playlist** chạy nền trên server, có khi chờ vài giây: dùng `Client.runTask` để đợi xong và bắt lỗi. Vị trí bài tính từ 1; luôn gửi kèm `uri` để server từ chối khi danh sách trên màn hình đã cũ.
 - **Đổi tên playlist** phải gửi lại nguyên bản ghi với `overwrite`, thiếu trường nào là mất trường đó.
-- **Radio** là phát `radio_playlist://playlist/<uri gốc>`; `replace_next` giữ nguyên bài đang nghe. Phải hỏi `similar_tracks` trước, vì nguồn không có gợi ý thì server chèn bài ngẫu nhiên.
+- **Radio** là phát `radio_playlist://playlist/<uri gốc>`; `replace_next` giữ nguyên bài đang nghe. Bài mà nguồn không có gợi ý thì server chèn bài ngẫu nhiên, nên luôn lấy gốc qua `Client.radioSeed`: bài đó, hoặc thể loại hẹp nhất của nó.
+- **Radio đã lưu** là playlist có nguồn `radio_playlist` (`isSavedRadio`), server đặt tên thêm " Endless Mix". App chỉ hiện nó ở mục Radio.
+- **Thể loại** gắn bằng `music/genres/add_media_mapping` (nhãn tay, quét lại không mất), cần mã thư viện của bài. Gỡ phải dùng `exclude_genre_from_media_item`, nếu không nhãn của nguồn nhạc sẽ quay lại.
+- **Phím media** chỉ tới app khi đã đặt `MPNowPlayingInfoCenter.playbackState`, kể cả khi nhạc ra loa khác. Chế độ thử không khai báo để không cướp phím, trừ `NHIP_MEDIA=1`.
 - **Hàng đợi radio** (`is_dynamic`) không trộn hay lặp được. Đang lặp thì server không cho bật tự phát tiếp.
 - **Chất lượng nhạc** (`AudioFormat.swift`): Hi-Res là lossless trên 16-bit hoặc trên 48 kHz. Bài đang phát lấy theo `streamdetails` vì server có thể phát từ nguồn khác bản tốt nhất.
 - **Tên loa lặp "(AirPlay)":** lỗi của server với loa có tên chỉ một ký tự, ví dụ 💻; `Player.cleanName` xử lý khi hiển thị.
