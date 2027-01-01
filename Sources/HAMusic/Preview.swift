@@ -1,10 +1,10 @@
 #if DEBUG
 import AppKit
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
-/// Chế độ thử: chạy với server thử, tự chụp cửa sổ ra PNG rồi thoát. NHIP_HOLD=<giây> giữ app lại để đo RAM. Không có trong bản release.
-/// NHIP_PREVIEW=<thư mục ảnh> NHIP_SERVER=<địa chỉ> NHIP_TOKEN=<token của server thử>
+/// Chế độ thử: chạy với server thử, tự chụp cửa sổ ra PNG rồi thoát. HAMUSIC_HOLD=<giây> giữ app lại để đo RAM. Không có trong bản release.
+/// HAMUSIC_PREVIEW=<thư mục ảnh> HAMUSIC_SERVER=<địa chỉ> HAMUSIC_TOKEN=<token của server thử>
 @MainActor
 enum Preview {
     private static let env = ProcessInfo.processInfo.environment
@@ -15,10 +15,10 @@ enum Preview {
     static var erased: Bool { get { flags.erased } set { flags.erased = newValue } }
     /// Trang web app định mở; chế độ thử không mở trình duyệt thật.
     static var opened: URL?
-    static var isRequested: Bool { env["NHIP_PREVIEW"] != nil }
-    /// NHIP_TAKE=1: nhận phím dù app khác đang ra tiếng, để thử được lúc máy đang phát nhạc.
-    static var ignoresOthers: Bool { env["NHIP_TAKE"] != nil }
-    static var usesLocal: Bool { env["NHIP_LOCAL"] != nil || env["NHIP_MEDIA"] != nil }
+    static var isRequested: Bool { env["HAMUSIC_PREVIEW"] != nil }
+    /// HAMUSIC_TAKE=1: nhận phím dù app khác đang ra tiếng, để thử được lúc máy đang phát nhạc.
+    static var ignoresOthers: Bool { env["HAMUSIC_TAKE"] != nil }
+    static var usesLocal: Bool { env["HAMUSIC_LOCAL"] != nil || env["HAMUSIC_MEDIA"] != nil }
 
     static func run(_ store: Store, statusButton: @escaping () -> NSView?, _ open: @escaping () -> NSWindow) {
         Task {
@@ -27,23 +27,23 @@ enum Preview {
                 try Credentials.save("thử", for: account)
                 guard Credentials.token(for: account) == "thử" else { throw CocoaError(.featureUnsupported) }
                 Credentials.remove(for: account)
-                let folder = URL(filePath: env["NHIP_PREVIEW"]!)
-                if env["NHIP_DARK"] != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
+                let folder = URL(filePath: env["HAMUSIC_PREVIEW"]!)
+                if env["HAMUSIC_DARK"] != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
                 let window = open()
-                if let path = env["NHIP_INSTALL"] { return try await installFlow(store, URL(filePath: path)) }
-                if env["NHIP_SAMPLE"] != nil { try await Task.sleep(for: .seconds(1)); return try await sample(store, window, folder, statusButton()) }
+                if let path = env["HAMUSIC_INSTALL"] { return try await installFlow(store, URL(filePath: path)) }
+                if env["HAMUSIC_SAMPLE"] != nil { try await Task.sleep(for: .seconds(1)); return try await sample(store, window, folder, statusButton()) }
                 try await shot(window, folder, "0-dang-nhap")
-                guard let address = ServerAddress(env["NHIP_SERVER"] ?? ""), let token = env["NHIP_TOKEN"] else { exit(2) }
+                guard let address = ServerAddress(env["HAMUSIC_SERVER"] ?? ""), let token = env["HAMUSIC_TOKEN"] else { exit(2) }
                 try await store.signIn(address: address, token: token, username: "", password: "", remember: false)
-                if env["NHIP_SWITCH"] != nil { try await switchMini(store, window, folder); exit(0) }
-                if env["NHIP_LOCAL"] != nil { try await local(store, window, folder); exit(0) }
-                if env["NHIP_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
-                if env["NHIP_KNOB"] != nil { try await knob(store, window, folder); exit(0) }
-                if env["NHIP_MOTION"] != nil { try await motion(store, window, folder); exit(0) }
-                if env["NHIP_MEDIA"] != nil { try await media(store); exit(0) }
-                if env["NHIP_SCAN"] != nil { try await scan(store, window, folder); exit(0) }
-                if env["NHIP_TUBE"] != nil {
-                    for (index, query) in env["NHIP_TUBE"]!.split(separator: "|").enumerated() {
+                if env["HAMUSIC_SWITCH"] != nil { try await switchMini(store, window, folder); exit(0) }
+                if env["HAMUSIC_LOCAL"] != nil { try await local(store, window, folder); exit(0) }
+                if env["HAMUSIC_FIELDS"] != nil { try await fields(store, window, folder); exit(0) }
+                if env["HAMUSIC_KNOB"] != nil { try await knob(store, window, folder); exit(0) }
+                if env["HAMUSIC_MOTION"] != nil { try await motion(store, window, folder); exit(0) }
+                if env["HAMUSIC_MEDIA"] != nil { try await media(store); exit(0) }
+                if env["HAMUSIC_SCAN"] != nil { try await scan(store, window, folder); exit(0) }
+                if env["HAMUSIC_TUBE"] != nil {
+                    for (index, query) in env["HAMUSIC_TUBE"]!.split(separator: "|").enumerated() {
                         store.query = String(query)
                         store.go(.search)
                         try await Task.sleep(for: .seconds(6))
@@ -59,11 +59,11 @@ enum Preview {
                     }
                     exit(0)
                 }
-                if env["NHIP_RADIO"] != nil { try await radio(store, window, folder); exit(0) }
-                if env["NHIP_ERASE"] != nil { try await erase(store, window, folder); exit(0) }
-                if let path = env["NHIP_FOLDER"] { try await folders(store, window, folder, URL(filePath: path)); exit(0) }
-                if env["NHIP_STYLE"] != nil { try await style(store, window, folder); exit(0) }
-                if env["NHIP_README"] != nil { return try await readme(store, window, folder) }
+                if env["HAMUSIC_RADIO"] != nil { try await radio(store, window, folder); exit(0) }
+                if env["HAMUSIC_ERASE"] != nil { try await erase(store, window, folder); exit(0) }
+                if let path = env["HAMUSIC_FOLDER"] { try await folders(store, window, folder, URL(filePath: path)); exit(0) }
+                if env["HAMUSIC_STYLE"] != nil { try await style(store, window, folder); exit(0) }
+                if env["HAMUSIC_README"] != nil { return try await readme(store, window, folder) }
                 try await shot(window, folder, "1-yeu-thich")
                 store.go(.library(.track))
                 try await shot(window, folder, "2-bai-hat")
@@ -113,11 +113,11 @@ enum Preview {
                     if let shown = mini.contentViewController?.view.window { try await shot(shown, folder, "7-menu-bar") }
                     mini.close()
                 }
-                store.query = env["NHIP_QUERY"] ?? "track"
+                store.query = env["HAMUSIC_QUERY"] ?? "track"
                 store.go(.search)
                 store.showQueue = false
                 try await shot(window, folder, "5-tim-kiem")
-                if let hold = env["NHIP_HOLD"].flatMap(Double.init) {
+                if let hold = env["HAMUSIC_HOLD"].flatMap(Double.init) {
                     print("MỞ"); fflush(stdout)
                     try await Task.sleep(for: .seconds(hold))
                     window.close()
@@ -132,7 +132,7 @@ enum Preview {
         }
     }
 
-    /// NHIP_SAMPLE=1 NHIP_SIDEBAR=1: bấm nút ẩn rồi hiện thanh bên, chụp viền focus lúc mở app và khi dùng Tab.
+    /// HAMUSIC_SAMPLE=1 HAMUSIC_SIDEBAR=1: bấm nút ẩn rồi hiện thanh bên, chụp viền focus lúc mở app và khi dùng Tab.
     private static func sidebar(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         let height = window.contentView!.bounds.size.height
         func click(_ x: CGFloat) async throws {
@@ -157,7 +157,7 @@ enum Preview {
         print(shown() ? "đạt:" : "HỎNG:", "nút hiện thanh bên")
     }
 
-    /// NHIP_SWITCH=1: bấm nút chuyển sang mini player rồi quay lại cửa sổ chính.
+    /// HAMUSIC_SWITCH=1: bấm nút chuyển sang mini player rồi quay lại cửa sổ chính.
     private static func switchMini(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         guard let app = NSApp.delegate as? AppDelegate else { return print("HỎNG: không có AppDelegate") }
         store.openMini = { app.showMini() }
@@ -231,7 +231,7 @@ enum Preview {
         await store.local.stop()
     }
 
-    /// NHIP_LOCAL=1: phát trên máy này ở chế độ câm.
+    /// HAMUSIC_LOCAL=1: phát trên máy này ở chế độ câm.
     private static func local(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         for _ in 0..<40 where store.localPlayer?.available != true { try await Task.sleep(for: .milliseconds(200)) }
         try await Task.sleep(for: .milliseconds(500))
@@ -255,7 +255,7 @@ enum Preview {
         await store.local.stop()
     }
 
-    /// NHIP_FIELDS=1: bấm vào ô tìm kiếm, không được hiện nền trắng của ô nhập hệ thống.
+    /// HAMUSIC_FIELDS=1: bấm vào ô tìm kiếm, không được hiện nền trắng của ô nhập hệ thống.
     private static func fields(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         store.go(.library(.track))
         try await Task.sleep(for: .seconds(1))
@@ -294,7 +294,7 @@ enum Preview {
         window.makeFirstResponder(nil)
     }
 
-    /// NHIP_README=1: chụp ảnh minh hoạ cho README. Chỉ dùng với dữ liệu giả.
+    /// HAMUSIC_README=1: chụp ảnh minh hoạ cho README. Chỉ dùng với dữ liệu giả.
     private static func readme(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         let songs = try await store.client?.library(.track) ?? []
         guard let player = store.players.first(where: { $0.available && $0.name == "Phòng khách" }), !songs.isEmpty else { exit(3) }
@@ -387,7 +387,7 @@ enum Preview {
         store.add([song], to: list)
         try await check("thêm bài") { store.playlistEdits[list.uri] == 1 }
         store.dialog = .rename(list)
-        try await shot(NSApp.windows.first { $0 is MainWindow }!, URL(filePath: env["NHIP_PREVIEW"]!), "11-doi-ten")
+        try await shot(NSApp.windows.first { $0 is MainWindow }!, URL(filePath: env["HAMUSIC_PREVIEW"]!), "11-doi-ten")
         store.dialog = nil
         store.rename(list, to: "Thử tên mới")
         try await check("trang đang mở đổi tên") { opened()?.name == "Thử tên mới" }
@@ -395,7 +395,7 @@ enum Preview {
         try await check("xoá thì rời trang") { opened()?.uri != list.uri && !store.playlists.contains { $0.uri == list.uri } }
     }
 
-    /// NHIP_SAMPLE=1: chụp màn Đang phát với tiêu đề rất dài, không cần server.
+    /// HAMUSIC_SAMPLE=1: chụp màn Đang phát với tiêu đề rất dài, không cần server.
     private static func sample(_ store: Store, _ window: NSWindow, _ folder: URL, _ button: NSView?) async throws {
         let long = "TRỐNG VẮNG - ANH TÀI ĐỖ HOÀNG HIỆP | TIẾT MỤC SOLO ANH TRAI VƯỢT NGÀN CHÔNG GAI 2024"
         func item(_ i: Int, _ name: String) -> [String: Any] {
@@ -412,7 +412,7 @@ enum Preview {
         let queue = try decode(["queue_id": "p", "state": "paused", "current_index": 0, "elapsed_time": 60, "current_item": items[0]], PlayQueue.self)
         store.loadSample(queue, player, try decode(items, [QueueItem].self))
         try await Task.sleep(for: .seconds(1))
-        if env["NHIP_UPDATE"] != nil {
+        if env["HAMUSIC_UPDATE"] != nil {
             store.update = Release(version: "9.9.9", notes: "- Thêm một tính năng mới.\n- Sửa một lỗi có phần mô tả dài hơn một dòng để xem chữ xuống hàng.\n\n## Cài đặt\nkhông được hiện", zip: folder, sha256: "")
             try await shot(window, folder, "28-co-ban-moi")
             store.updateStep = .downloading(0.45)
@@ -422,7 +422,7 @@ enum Preview {
             try await shot(window, folder, "29-cap-nhat")
             exit(0)
         }
-        if env["NHIP_SIDEBAR"] != nil { try await sidebar(store, window, folder); exit(0) }
+        if env["HAMUSIC_SIDEBAR"] != nil { try await sidebar(store, window, folder); exit(0) }
         if button?.window == nil { print("không có icon menu bar", button as Any) }
         if let button, let bar = button.window {
             let mini = AppDelegate.miniPlayer(store) {}
@@ -434,7 +434,7 @@ enum Preview {
                 try await shot(shown, folder, "mini")
             }
             mini.close()
-            if env["NHIP_MINI"] != nil { exit(0) }
+            if env["HAMUSIC_MINI"] != nil { exit(0) }
         }
         store.showNowPlaying = true
         try await shot(window, folder, "dai-1")
@@ -459,7 +459,7 @@ enum Preview {
         view?.subviews.forEach { scroll($0, by: y) }
     }
 
-    /// NHIP_MEDIA=trong: vừa mở, chưa phát gì. Phải nhận được phím, và lệnh phát gửi từ tiến trình khác phải ra nhạc. Chỉ dùng loa câm, xong thì gỡ loa.
+    /// HAMUSIC_MEDIA=trong: vừa mở, chưa phát gì. Phải nhận được phím, và lệnh phát gửi từ tiến trình khác phải ra nhạc. Chỉ dùng loa câm, xong thì gỡ loa.
     private static func idleMedia(_ store: Store) async throws {
         guard let player = store.localPlayer, player.available else { print("HỎNG: không có loa câm"); exit(3) }
         store.select(player)
@@ -477,19 +477,19 @@ enum Preview {
         try await store.client?.run("players/remove", ["player_id": player.id])
     }
 
-    /// NHIP_MEDIA=1: khai báo với macOS rồi giữ mở 25 giây, để gửi thử lệnh media từ tiến trình khác.
+    /// HAMUSIC_MEDIA=1: khai báo với macOS rồi giữ mở 25 giây, để gửi thử lệnh media từ tiến trình khác.
     private static func media(_ store: Store) async throws {
         // không có loa giả thì phát trên máy này, không ra tiếng; loa này tự nối nên phải chờ
         for _ in 0..<40 where store.localPlayer?.available != true { try await Task.sleep(for: .milliseconds(250)) }
-        if env["NHIP_MEDIA"] == "trong" { return try await idleMedia(store) }
+        if env["HAMUSIC_MEDIA"] == "trong" { return try await idleMedia(store) }
         guard let player = store.players.first(where: { $0.available && $0.name == "Phòng khách" }) ?? store.localPlayer else { print("HỎNG: không có loa"); exit(3) }
         store.select(player)
         store.play(Array(try await store.client?.library(.track).prefix(5) ?? []))
         try await Task.sleep(for: .seconds(2))
         let keys = MediaKeys(store)
         var last = ""
-        // NHIP_MEDIA=dung: đang tạm dừng, lấy lại phím khi người dùng bấm vào cửa sổ
-        let paused = env["NHIP_MEDIA"] == "dung"
+        // HAMUSIC_MEDIA=dung: đang tạm dừng, lấy lại phím khi người dùng bấm vào cửa sổ
+        let paused = env["HAMUSIC_MEDIA"] == "dung"
         if paused { store.playPause(); try await Task.sleep(for: .seconds(1)) }
         for step in 0..<250 {
             if paused, step == 70 { NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: nil) }
@@ -500,7 +500,7 @@ enum Preview {
         withExtendedLifetime(keys) {}
     }
 
-    /// NHIP_INSTALL=<app giả bản cũ>: tải bản thật trên GitHub, thay app giả rồi thoát như khi bấm Cập nhật. Không mở lại.
+    /// HAMUSIC_INSTALL=<app giả bản cũ>: tải bản thật trên GitHub, thay app giả rồi thoát như khi bấm Cập nhật. Không mở lại.
     private static func installFlow(_ store: Store, _ bundle: URL) async throws {
         guard let release = try await Updater.check() else { exit(3) }
         store.update = release
@@ -512,10 +512,10 @@ enum Preview {
         NSApp.quitFromTask()
     }
 
-    /// NHIP_SCAN=<file .mp3.off trong thư mục nhạc của server thử>: đổi tên thành .mp3 rồi quét, danh sách phải tự hiện bài mới.
+    /// HAMUSIC_SCAN=<file .mp3.off trong thư mục nhạc của server thử>: đổi tên thành .mp3 rồi quét, danh sách phải tự hiện bài mới.
     /// Bài phải có tên riêng, trùng với bài có sẵn thì server gộp làm một.
     private static func scan(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
-        let off = URL(filePath: ProcessInfo.processInfo.environment["NHIP_SCAN"]!), file = off.deletingPathExtension()
+        let off = URL(filePath: ProcessInfo.processInfo.environment["HAMUSIC_SCAN"]!), file = off.deletingPathExtension()
         var filter = LibraryFilter.saved(.track)
         filter.sort = .added
         store.go(.radio)
@@ -541,7 +541,7 @@ enum Preview {
         LibraryFilter().save(.track)
     }
 
-    /// NHIP_ERASE=1: xoá một bài và một playlist từ file, xem mục Đã xoá, khôi phục.
+    /// HAMUSIC_ERASE=1: xoá một bài và một playlist từ file, xem mục Đã xoá, khôi phục.
     private static func erase(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         func check(_ what: String, _ ok: () -> Bool) async throws {
             for _ in 0..<100 { if ok() { return print("đạt:", what) }; try await Task.sleep(for: .milliseconds(100)) }
@@ -577,7 +577,7 @@ enum Preview {
         erased = false
     }
 
-    /// NHIP_FOLDER=<thư mục nhạc của server thử>: mở bài trên YouTube, nối thư mục, rồi XOÁ THẬT file của bài đầu tiên có link.
+    /// HAMUSIC_FOLDER=<thư mục nhạc của server thử>: mở bài trên YouTube, nối thư mục, rồi XOÁ THẬT file của bài đầu tiên có link.
     private static func folders(_ store: Store, _ window: NSWindow, _ folder: URL, _ root: URL) async throws {
         func check(_ what: String, _ ok: () async -> Bool) async throws {
             for _ in 0..<100 { if await ok() { return print("đạt:", what) }; try await Task.sleep(for: .milliseconds(100)) }
@@ -638,7 +638,7 @@ enum Preview {
         try await client.removeFromLibrary(list)
     }
 
-    /// NHIP_RADIO=1: chụp trang Radio và các bài của một bộ. Chỉ xem, không phát, nên dùng được với server trong LAN.
+    /// HAMUSIC_RADIO=1: chụp trang Radio và các bài của một bộ. Chỉ xem, không phát, nên dùng được với server trong LAN.
     private static func radio(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         store.go(.radio)
         for _ in 0..<80 where !store.shelf.answered { try await Task.sleep(for: .milliseconds(250)) }
@@ -657,7 +657,7 @@ enum Preview {
         store.shelf.forget(mix.tracks[0])
     }
 
-    /// NHIP_STYLE=1: menu lọc, gắn thể loại, bài cùng style, lưu radio. Tạo rồi tự xoá dữ liệu thử.
+    /// HAMUSIC_STYLE=1: menu lọc, gắn thể loại, bài cùng style, lưu radio. Tạo rồi tự xoá dữ liệu thử.
     private static func style(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         func check(_ what: String, _ ok: () -> Bool) async throws {
             for _ in 0..<100 { if ok() { return print("đạt:", what) }; try await Task.sleep(for: .milliseconds(100)) }
@@ -697,7 +697,7 @@ enum Preview {
         try await shot(window, folder, "35-radio-trong")
     }
 
-    /// NHIP_KNOB=1: kéo thanh âm lượng và thanh tua ở thanh phát và màn Đang phát, bắt đầu từ chỗ lệch dưới thanh để thử vùng bắt chuột.
+    /// HAMUSIC_KNOB=1: kéo thanh âm lượng và thanh tua ở thanh phát và màn Đang phát, bắt đầu từ chỗ lệch dưới thanh để thử vùng bắt chuột.
     private static func knob(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         try await Task.sleep(for: .seconds(1.5))
         let size = window.contentView!.bounds.size
@@ -758,9 +758,9 @@ enum Preview {
         try await shot(window, folder, "77-thanh-phat-hep")
     }
 
-    /// NHIP_MOTION=1: chụp liên tiếp từng hiệu ứng chuyển động (hoặc chỉ vài cái: NHIP_MOTION=a,l), tên ảnh là số mili giây kể từ lúc bấm.
+    /// HAMUSIC_MOTION=1: chụp liên tiếp từng hiệu ứng chuyển động (hoặc chỉ vài cái: HAMUSIC_MOTION=a,l), tên ảnh là số mili giây kể từ lúc bấm.
     private static func motion(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
-        let only = env["NHIP_MOTION"]!.split(separator: ",")
+        let only = env["HAMUSIC_MOTION"]!.split(separator: ",")
         func film(_ name: String, seconds: Double = 0.9, _ act: () -> Void) async throws {
             guard only == ["1"] || only.contains(where: name.hasPrefix) else { act(); return try await Task.sleep(for: .milliseconds(300)) }
             try await Task.sleep(for: .seconds(1.5))

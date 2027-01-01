@@ -1,5 +1,5 @@
 import AppKit
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 // Cập nhật trong app từ GitHub Releases.

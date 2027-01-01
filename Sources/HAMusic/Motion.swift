@@ -1,5 +1,5 @@
 import AppKit
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 // Hiệu ứng chuyển động dùng chung. Chỉ chạy khi có việc xảy ra, không có gì lặp mãi ngoài lúc đang tải.

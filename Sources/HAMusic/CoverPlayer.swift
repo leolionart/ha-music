@@ -1,5 +1,5 @@
 import AppKit
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 /// Mini player nổi: bình thường chỉ có bìa và tên bài, rê chuột vào mới hiện nút.

@@ -1,18 +1,18 @@
 import Foundation
 import Testing
-@testable import NhipCore
+@testable import HAMusicCore
 
 private let env = ProcessInfo.processInfo.environment
 
 /// Chạy thẳng với Music Assistant trong LAN, nên test phải trả server về như cũ kể cả khi lỗi giữa chừng:
 /// chỉ phát ra loa câm của `withSpeaker`, đổi dấu thích/xoá trong `keepingMarks`, thứ tạo ra thì xoá qua `cleaning`.
-/// NHIP_TEST_SERVER, NHIP_TEST_TOKEN; cần playlist sửa được có ít nhất 3 bài.
-@Suite(.serialized, .enabled(if: env["NHIP_TEST_SERVER"] != nil))
+/// HAMUSIC_TEST_SERVER, HAMUSIC_TEST_TOKEN; cần playlist sửa được có ít nhất 3 bài.
+@Suite(.serialized, .enabled(if: env["HAMUSIC_TEST_SERVER"] != nil))
 @MainActor struct ServerTests {
     private func connect() async throws -> Client {
-        let client = Client(address: try #require(ServerAddress(env["NHIP_TEST_SERVER"]!)))
+        let client = Client(address: try #require(ServerAddress(env["HAMUSIC_TEST_SERVER"]!)))
         try await client.open()
-        try await client.authenticate(token: env["NHIP_TEST_TOKEN"] ?? "")
+        try await client.authenticate(token: env["HAMUSIC_TEST_TOKEN"] ?? "")
         return client
     }
 
@@ -68,7 +68,7 @@ private let env = ProcessInfo.processInfo.environment
             if let known { try? await client.run("players/remove", ["player_id": known]) }
             #expect(try await speaker() == nil, "còn sót loa thử trên server")
         }) {
-            await local.start(address: try #require(ServerAddress(env["NHIP_TEST_SERVER"]!)), token: env["NHIP_TEST_TOKEN"]!)
+            await local.start(address: try #require(ServerAddress(env["HAMUSIC_TEST_SERVER"]!)), token: env["HAMUSIC_TEST_TOKEN"]!)
             for _ in 0..<40 where known == nil {
                 try await Task.sleep(for: .milliseconds(200))
                 if let found = try await speaker(), found.available { known = found.id }
@@ -78,7 +78,7 @@ private let env = ProcessInfo.processInfo.environment
     }
 
     @Test func badTokenIsAuthError() async throws {
-        let client = Client(address: ServerAddress(env["NHIP_TEST_SERVER"]!)!)
+        let client = Client(address: ServerAddress(env["HAMUSIC_TEST_SERVER"]!)!)
         try await client.open()
         defer { client.close() }
         #expect(client.schema > 0)
@@ -87,8 +87,8 @@ private let env = ProcessInfo.processInfo.environment
     }
 
     @Test func passwordLogin() async throws {
-        guard let user = env["NHIP_TEST_USER"], let password = env["NHIP_TEST_PASSWORD"] else { return }
-        let client = Client(address: ServerAddress(env["NHIP_TEST_SERVER"]!)!)
+        guard let user = env["HAMUSIC_TEST_USER"], let password = env["HAMUSIC_TEST_PASSWORD"] else { return }
+        let client = Client(address: ServerAddress(env["HAMUSIC_TEST_SERVER"]!)!)
         try await client.open()
         defer { client.close() }
         try await client.authenticate(token: try await client.login(username: user, password: password))
@@ -307,7 +307,7 @@ private let env = ProcessInfo.processInfo.environment
 
     @Test func similarAndRadio() async throws {
         // cần provider `test`, không có trên server trong LAN nên bình thường bỏ qua
-        guard let queue = env["NHIP_TEST_RADIO_PLAYER"] else { return }
+        guard let queue = env["HAMUSIC_TEST_RADIO_PLAYER"] else { return }
         let client = try await connect()
         defer { client.close() }
         let all = try await client.library(.track)
@@ -334,7 +334,7 @@ private let env = ProcessInfo.processInfo.environment
 
     /// Bài của nguồn không có gợi ý: gắn thể loại xong thì có bài cùng style, và radio chỉ lấy bài cùng thể loại.
     @Test func genreDrivesSimilarAndSavedRadio() async throws {
-        guard let queue = env["NHIP_TEST_RADIO_PLAYER"] else { return }
+        guard let queue = env["HAMUSIC_TEST_RADIO_PLAYER"] else { return }
         let client = try await connect()
         defer { client.close() }
         let songs = Array(try await client.library(.track).filter { !$0.aliases.contains { $0.hasPrefix("test") } }.prefix(6))
@@ -432,7 +432,7 @@ private let env = ProcessInfo.processInfo.environment
     }
 
     @Test func volume() async throws {
-        guard let id = env["NHIP_TEST_VOLUME_PLAYER"] else { return }
+        guard let id = env["HAMUSIC_TEST_VOLUME_PLAYER"] else { return }
         let client = try await connect()
         defer { client.close() }
         try await client.run("players/cmd/volume_set", ["player_id": id, "volume_level": 33])

@@ -1,5 +1,5 @@
 import AppKit
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 /// Bản thử không bao giờ nhận bàn phím, để không cướp phím của người đang làm việc trên máy.

@@ -49,7 +49,7 @@ jobs:
       # app chỉ nhận bản cập nhật có đúng chữ ký này
       - name: Kiểm tra chữ ký
         run: |
-          requirement="$(sed -n 's/.*signature = #"\(.*\)"#/\1/p' Sources/NhipCore/Updater.swift)"
+          requirement="$(sed -n 's/.*signature = #"\(.*\)"#/\1/p' Sources/HAMusicCore/Updater.swift)"
           [[ -n "$requirement" ]]
           codesign --verify --strict -R="$requirement" "build/HA Music.app"
 

@@ -98,7 +98,7 @@ Bấm `⌘,` để mở `~/Library/Application Support/Nhip/theme.json`, sửa r
 | `sidebarWidth`, `queueWidth` | Độ rộng cột trái và hàng đợi. Kéo mép cột cũng đổi được, nhưng chỉ trong lần chạy đó |
 | `showAlbumColumn`, `showMenuBarIcon` | Hiện cột album, icon menu bar |
 
-Bố cục nằm trong `Sources/Nhip/`, sửa rồi chạy lại script cài đặt.
+Bố cục nằm trong `Sources/HAMusic/`, sửa rồi chạy lại script cài đặt.
 
 ## Phím tắt
 

@@ -1,4 +1,4 @@
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 // MARK: Lọc và sắp xếp

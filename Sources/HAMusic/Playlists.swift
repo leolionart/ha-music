@@ -1,4 +1,4 @@
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 /// Hộp thoại cần hỏi tên hoặc xác nhận.

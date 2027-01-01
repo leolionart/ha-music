@@ -1,4 +1,4 @@
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 /// Thanh phát bằng kính nổi trên nội dung, danh sách cuộn bên dưới nó.

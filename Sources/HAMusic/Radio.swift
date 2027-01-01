@@ -1,4 +1,4 @@
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 /// Các bộ nhạc của trang Radio; giữ lại khi rời trang để quay lại thấy ngay.

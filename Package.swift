@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "Nhip",
+    name: "HAMusic",
     platforms: [.macOS("26.0")],
     targets: [
-        .target(name: "NhipCore"),
-        .executableTarget(name: "Nhip", dependencies: ["NhipCore"]),
-        .testTarget(name: "NhipCoreTests", dependencies: ["NhipCore"]),
+        .target(name: "HAMusicCore"),
+        .executableTarget(name: "HAMusic", dependencies: ["HAMusicCore"]),
+        .testTarget(name: "HAMusicCoreTests", dependencies: ["HAMusicCore"]),
     ]
 )

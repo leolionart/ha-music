@@ -1,6 +1,6 @@
 import AppKit
 import ImageIO
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 /// Ảnh bìa: bản gốc nằm trên đĩa, trong RAM chỉ giữ bản đã thu nhỏ đúng cỡ hiển thị.

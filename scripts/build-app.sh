@@ -10,11 +10,11 @@ app="build/$name.app"
 version=0.11.0
 identity="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/"/{print $2; exit}')}"
 
-swift build -c release --product Nhip
+swift build -c release --product HAMusic
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/AppIcon.icns "$app/Contents/Resources/"
-cp "$(swift build -c release --show-bin-path)/Nhip" "$app/Contents/MacOS/$name"
+cp "$(swift build -c release --show-bin-path)/HAMusic" "$app/Contents/MacOS/$name"
 strip -Sx "$app/Contents/MacOS/$name"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

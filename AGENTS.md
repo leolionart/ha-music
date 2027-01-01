@@ -4,24 +4,24 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 
 | Phần | Vị trí |
 | --- | --- |
-| WebSocket, model, địa chỉ server, nội suy vị trí phát | `Sources/NhipCore/` |
-| Trạng thái app và mọi thao tác | `Sources/Nhip/Store.swift` |
-| Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/Nhip/Playlists.swift` |
-| Menu lọc, gắn thể loại, radio theo thể loại | `Sources/Nhip/Genres.swift` |
-| Trang Radio: các bộ phát nhanh, radio vừa tạo | `Sources/NhipCore/Mixes.swift` (chọn bài), `Sources/Nhip/Radio.swift` |
-| Mở YouTube, nối ổ nhạc, hộp xoá bài | `Sources/Nhip/Folders.swift` |
-| Tìm và xoá file nhạc, đọc mã video | `Sources/NhipCore/MusicFolder.swift` |
-| Phím media và Control Center | `Sources/Nhip/MediaKeys.swift` |
-| Phím Play khi app đã thoát, chặn Apple Music | `Sources/Nhip/PlayKey.swift` |
-| Phát nhạc trên máy này (giao thức Sendspin) | `Sources/NhipCore/LocalPlayer.swift` |
-| Cập nhật trong app từ GitHub Releases | `Sources/NhipCore/Updater.swift`, `Sources/Nhip/Updates.swift` |
-| Thông số giao diện, đọc `theme.json` | `Sources/Nhip/Theme.swift` |
-| Quét LAN (Bonjour), đăng nhập Home Assistant qua trình duyệt | `Sources/NhipCore/Discovery.swift`, `SignIn.swift` |
-| Nút, thẻ, thanh trượt, menu tự vẽ | `Sources/Nhip/Controls.swift` |
-| Hiệu ứng chuyển động, khung giữ chỗ, trái tim | `Sources/Nhip/Motion.swift` |
-| Màu, nền kính và quầng sáng từ bìa | `Sources/Nhip/Glow.swift` |
+| WebSocket, model, địa chỉ server, nội suy vị trí phát | `Sources/HAMusicCore/` |
+| Trạng thái app và mọi thao tác | `Sources/HAMusic/Store.swift` |
+| Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/HAMusic/Playlists.swift` |
+| Menu lọc, gắn thể loại, radio theo thể loại | `Sources/HAMusic/Genres.swift` |
+| Trang Radio: các bộ phát nhanh, radio vừa tạo | `Sources/HAMusicCore/Mixes.swift` (chọn bài), `Sources/HAMusic/Radio.swift` |
+| Mở YouTube, nối ổ nhạc, hộp xoá bài | `Sources/HAMusic/Folders.swift` |
+| Tìm và xoá file nhạc, đọc mã video | `Sources/HAMusicCore/MusicFolder.swift` |
+| Phím media và Control Center | `Sources/HAMusic/MediaKeys.swift` |
+| Phím Play khi app đã thoát, chặn Apple Music | `Sources/HAMusic/PlayKey.swift` |
+| Phát nhạc trên máy này (giao thức Sendspin) | `Sources/HAMusicCore/LocalPlayer.swift` |
+| Cập nhật trong app từ GitHub Releases | `Sources/HAMusicCore/Updater.swift`, `Sources/HAMusic/Updates.swift` |
+| Thông số giao diện, đọc `theme.json` | `Sources/HAMusic/Theme.swift` |
+| Quét LAN (Bonjour), đăng nhập Home Assistant qua trình duyệt | `Sources/HAMusicCore/Discovery.swift`, `SignIn.swift` |
+| Nút, thẻ, thanh trượt, menu tự vẽ | `Sources/HAMusic/Controls.swift` |
+| Hiệu ứng chuyển động, khung giữ chỗ, trái tim | `Sources/HAMusic/Motion.swift` |
+| Màu, nền kính và quầng sáng từ bìa | `Sources/HAMusic/Glow.swift` |
 | Màn hình | `RootView.swift`, `SignInView.swift`, `ContentPane.swift`, `PlayerBar.swift` |
-| Mini player nổi | `Sources/Nhip/CoverPlayer.swift` (`MiniPlayer` trong `PlayerBar.swift` là popover menu bar) |
+| Mini player nổi | `Sources/HAMusic/CoverPlayer.swift` (`MiniPlayer` trong `PlayerBar.swift` là popover menu bar) |
 | Cửa sổ, menu, icon menu bar | `AppDelegate.swift` |
 | Chế độ thử tự chụp ảnh (chỉ bản debug) | `Preview.swift` |
 
@@ -50,7 +50,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 
 ## Điều phải biết
 
-- **Tên cũ là Nhịp:** thư mục, module, bundle ID `studio.naai.nhip` và `Application Support/Nhip` giữ nguyên để không mất đăng nhập và cài đặt. Chỉ tên hiển thị là HA Music.
+- **Tên cũ là Nhịp:** chỉ còn ở bundle ID `studio.naai.nhip` (kéo theo Keychain, file LaunchAgent) và `Application Support/Nhip`. Đừng đổi: bản đã cài chỉ nhận cập nhật đúng bundle ID cũ, và người dùng sẽ mất đăng nhập, cài đặt.
 - **SDK:** từ SDK 27, `@State` là macro chỉ có trong Xcode. Command Line Tools phải build bằng SDK 26 (`scripts/env.sh`).
 - **So sánh bài hát:** dùng `MediaItem.isSame` hoặc `aliases`, không so `uri`. Playlist trả mã nguồn nhạc, hàng đợi trả mã thư viện cho cùng một bài.
 - **Bỏ thích** cần mã trong thư viện, nên item từ nguồn ngoài phải tra `music/item_by_uri` trước.
@@ -85,7 +85,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Radio đã lưu** là playlist có nguồn `radio_playlist` (`isSavedRadio`), server đặt tên thêm " Endless Mix". App chỉ hiện nó ở mục Radio.
 - **Thể loại** gắn bằng `music/genres/add_media_mapping` (nhãn tay, quét lại không mất), cần mã thư viện của bài. Gỡ phải dùng `exclude_genre_from_media_item`, nếu không nhãn của nguồn nhạc sẽ quay lại.
 - **Thoát app từ `Task`** phải qua `quitFromTask()`; gọi thẳng `NSApp.terminate` thì treo, vì `applicationShouldTerminate` trả `.terminateLater`.
-- **Phím media** chỉ tới app khi đã đặt `MPNowPlayingInfoCenter.playbackState`, kể cả khi nhạc ra loa khác. Chế độ thử không khai báo để không cướp phím, trừ `NHIP_MEDIA=1`.
+- **Phím media** chỉ tới app khi đã đặt `MPNowPlayingInfoCenter.playbackState`, kể cả khi nhạc ra loa khác. Chế độ thử không khai báo để không cướp phím, trừ `HAMUSIC_MEDIA=1`.
 - **Mất phím media:** macOS đưa phím cho app *bắt đầu* phát gần nhất và không trả lại khi app đó dừng. `MediaKeys.claim` khai báo lại để lấy về, dựa vào thông báo `com.apple.MediaRemote.nowPlayingActivePlayersIsPlayingDidChange` (không kèm trạng thái). Đừng dò bằng CoreAudio: trình duyệt dừng video vẫn giữ loa mở. Xem ai đang giữ phím: `/usr/bin/log show --last 10m --info --predicate 'process == "mediaremoted" AND eventMessage CONTAINS "ActiveNowPlayingClient changed"'`.
 - **Phím Play mở Apple Music** khi không app nào giữ phím; đích này gắn cứng trong macOS. Khai báo "đang dừng" chưa đủ để giữ phím, phải từng khai báo "đang phát", nên `MediaKeys.fillVacancy` khai báo "phát" rồi "dừng" lúc mở app và mỗi khi phím đổi chủ (`activePlayerPathDidChange`), trừ khi app khác đang ra tiếng. App không đọc được ai đang giữ phím: API của MediaRemote trả rỗng.
 - **Phím Play khi app đã thoát** (`PlayKey.swift`): tiến trình ngầm chạy chính file của app với cờ `--play-key`, launchd giữ qua file app tự ghi ở `~/Library/LaunchAgents/studio.naai.nhip.playkey.plist`. Đừng đổi sang `SMAppService.agent`: chứng chỉ tự tạo không có Team ID nên cập nhật app xong là macOS chặn tiến trình (`OS_REASON_CODESIGNING`), đăng ký lại cũng không được. Nó tắt Apple Music ngay khi vừa bật rồi mở app với `--play`. Không được tạo `NSApplication` trong tiến trình này, nếu không macOS tưởng app đang mở. Apple Music do app khác mở có app cha (`lsappinfo … parentasn`) nên được để yên; do phím mở thì không có, nhưng mở từ Dock hay Spotlight có thể cũng không có, vì vậy mở lại trong 15 giây thì cho qua.
@@ -101,8 +101,8 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 
 ## Không được làm
 
-- Repo công khai: không đưa tên miền, IP nhà, tên thật của loa hay playlist vào mã, test, tài liệu, ảnh. Ảnh README chụp bằng `NHIP_README=1` với nhạc giả, xoá metadata trước khi commit.
+- Repo công khai: không đưa tên miền, IP nhà, tên thật của loa hay playlist vào mã, test, tài liệu, ảnh. Ảnh README chụp bằng `HAMUSIC_README=1` với nhạc giả, xoá metadata trước khi commit.
 - Không dựng Music Assistant trên máy Mac để thử; dùng server trong LAN (`docs/testing.md`).
-- Thử với server trong LAN thì không phát ra loa thật (chỉ dùng loa câm `LocalPlayer(silent: true)`), không xoá file nhạc thật, và phải trả lại mọi thứ đã đổi. Chế độ thử nào của `Preview.swift` chưa làm được vậy (ví dụ `NHIP_FOLDER`, `NHIP_ERASE`) thì không chạy với server đó.
+- Thử với server trong LAN thì không phát ra loa thật (chỉ dùng loa câm `LocalPlayer(silent: true)`), không xoá file nhạc thật, và phải trả lại mọi thứ đã đổi. Chế độ thử nào của `Preview.swift` chưa làm được vậy (ví dụ `HAMUSIC_FOLDER`, `HAMUSIC_ERASE`) thì không chạy với server đó.
 - Cửa sổ thử không được nhận bàn phím (`MainWindow.isPreview`).
 - Không ghi token ra log, file hay repo. Token của app nằm trong Keychain, service `studio.naai.nhip`.

@@ -1,5 +1,5 @@
 import AppKit
-import NhipCore
+import HAMusicCore
 import Observation
 import SwiftUI
 

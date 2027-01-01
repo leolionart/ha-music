@@ -1,6 +1,6 @@
 import Accelerate
 import AppKit
-import NhipCore
+import HAMusicCore
 import SwiftUI
 
 /// Màu và quầng sáng của một bìa album. Tính một lần bằng CPU trên ảnh 96px rồi phóng to,

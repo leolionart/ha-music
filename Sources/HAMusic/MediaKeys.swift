@@ -1,7 +1,7 @@
 import AppKit
 import CoreAudio
 import MediaPlayer
-import NhipCore
+import HAMusicCore
 import notify
 
 /// Phím media, tai nghe và Control Center, dùng được cả khi đang ở app khác.

@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import CryptoKit
 import Testing
-@testable import NhipCore
+@testable import HAMusicCore
 
 private func decode<T: Decodable>(_ json: String, as: T.Type = T.self) throws -> T {
     try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -95,10 +95,10 @@ private func decode<T: Decodable>(_ json: String, as: T.Type = T.self) throws ->
     await #expect(throws: CancellationError.self) { try await waiting.value }
 }
 
-/// Chỉ xin địa chỉ trang đăng nhập rồi huỷ, không đăng nhập. Cần NHIP_TEST_HASS=địa chỉ Music Assistant có Home Assistant.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["NHIP_TEST_HASS"] != nil))
+/// Chỉ xin địa chỉ trang đăng nhập rồi huỷ, không đăng nhập. Cần HAMUSIC_TEST_HASS=địa chỉ Music Assistant có Home Assistant.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["HAMUSIC_TEST_HASS"] != nil))
 @MainActor func homeAssistantGivesSignInPage() async throws {
-    let address = try #require(ServerAddress(ProcessInfo.processInfo.environment["NHIP_TEST_HASS"]!))
+    let address = try #require(ServerAddress(ProcessInfo.processInfo.environment["HAMUSIC_TEST_HASS"]!))
     #expect(try await SignIn.supportsHomeAssistant(address))
     var page: URL?
     let work = Task { try await SignIn.withHomeAssistant(address) { page = $0 } }
@@ -214,7 +214,7 @@ private func packed(_ app: URL, version: String) throws -> (URL, Release) {
 }
 
 @Test func updateReplacesOnlyWithGenuineBuild() throws {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "nhip-update-\(UUID())")
+    let folder = FileManager.default.temporaryDirectory.appending(path: "ha-music-update-\(UUID())")
     defer { try? FileManager.default.removeItem(at: folder) }
     let old = try fakeApp(folder, version: "1.0.0")
     func version() -> String? { Updater.info(old)?.version }
@@ -251,9 +251,9 @@ private func packed(_ app: URL, version: String) throws -> (URL, Release) {
 }
 
 /// Tải bản phát hành thật về, thay một app giả bản cũ trong thư mục tạm. Chỉ chạy khi có mạng và được yêu cầu.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["NHIP_TEST_UPDATE"] != nil))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["HAMUSIC_TEST_UPDATE"] != nil))
 func installsPublishedRelease() async throws {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "nhip-update-\(UUID())")
+    let folder = FileManager.default.temporaryDirectory.appending(path: "ha-music-update-\(UUID())")
     defer { try? FileManager.default.removeItem(at: folder) }
     let old = try fakeApp(folder, version: "0.0.1", id: "studio.naai.nhip")
     let release = try #require(try await Updater.check())
@@ -296,7 +296,7 @@ func installsPublishedRelease() async throws {
 /// Xoá một bài chỉ được đụng tới file của bài đó.
 @Test func deletingATrackKeepsEverythingElse() throws {
     let files = FileManager.default
-    let base = files.temporaryDirectory.appending(path: "nhip-\(UUID().uuidString)"), root = base.appending(path: "nhac")
+    let base = files.temporaryDirectory.appending(path: "ha-music-\(UUID().uuidString)"), root = base.appending(path: "nhac")
     defer { try? files.removeItem(at: base) }
     try files.createDirectory(at: root.appending(path: "a"), withIntermediateDirectories: true)
     func put(_ path: String) throws { try Data("x".utf8).write(to: base.appending(path: path)) }

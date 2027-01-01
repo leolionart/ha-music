@@ -1,7 +1,7 @@
 // Vẽ Resources/AppIcon.icns: swift scripts/make-icon.swift
 import AppKit
 
-let set = FileManager.default.temporaryDirectory.appending(path: "Nhip.iconset")
+let set = FileManager.default.temporaryDirectory.appending(path: "HAMusic.iconset")
 try? FileManager.default.removeItem(at: set)
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
 func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
