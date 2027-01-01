@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- "Mở trên YouTube" trong menu chuột phải của bài hát (bài đang phát: `⇧⌘Y`), để vào đó bỏ thích. Bài tải từ YouTube mở đúng video gốc; bài không có link thì mở trang tìm theo tên.
+- Xoá được cả file nhạc trên ổ mạng: nối thư mục một lần ở menu HA Music → "Ổ nhạc trên mạng…", sau đó hộp xoá bài có thêm nút "Xoá cả file". Ảnh bìa và lời cùng tên được dọn theo. "Chỉ ẩn" vẫn như trước và khôi phục được.
+
 ## 0.8.0
 
 - Chuyển trang có hiệu ứng: trang mới trượt vào, quay lại thì trượt ngược; ô sáng ở thanh bên trượt theo mục đang chọn.

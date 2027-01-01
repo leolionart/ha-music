@@ -192,7 +192,7 @@ public final class Client {
         return try await list("music/\(kind.path)/library_items", args, of: MediaItem.self)
     }
 
-    private struct Source: Decodable, Sendable { let instance_id: String; let domain: String?; let available: Bool?; let type: String?; let is_streaming_provider: Bool? }
+    private struct Source: Decodable, Sendable { let instance_id: String; let name: String?; let domain: String?; let available: Bool?; let type: String?; let is_streaming_provider: Bool? }
 
     /// Bảo server tìm bài mới; xong thì server bắn `music_sync_completed`. Tự server chỉ quét file 12 giờ một lần.
     /// `localOnly` bỏ qua dịch vụ trực tuyến, và chỉ xin một loại vì nguồn file luôn quét hết trong một lượt.
@@ -203,6 +203,24 @@ public final class Client {
         guard !sources.isEmpty else { return false }
         try await run("music/sync", ["media_types": ["track"], "providers": sources.map(\.instance_id)])
         return true
+    }
+
+    /// Các nguồn nhạc dạng thư mục trên server.
+    public func fileSources() async throws -> [FileSource] {
+        try await list("providers", of: Source.self).filter { $0.type == "music" && $0.domain?.hasPrefix("filesystem_local") == true }
+            .map { FileSource(id: $0.instance_id, name: $0.name ?? $0.instance_id) }
+    }
+
+    /// Đường dẫn vài bài của một nguồn, để nhận ra thư mục của nguồn đó trên máy này.
+    public func samplePaths(of source: FileSource) async throws -> [String] {
+        var found: [String] = [], offset = 0
+        while found.count < 24 {
+            let page = try await library(.track, offset: offset)
+            found += page.flatMap(\.files).filter { $0.source == source.id }.map(\.path)
+            offset += page.count
+            if page.count < Self.pageSize { break }
+        }
+        return Array(found.prefix(24))
     }
 
     public func tracks(in item: MediaItem, offset: Int = 0) async throws -> [MediaItem] {

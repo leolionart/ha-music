@@ -66,6 +66,12 @@ public struct MediaItem: Decodable, Hashable, Sendable {
     /// Ngày vào thư viện và lần nghe gần nhất. Server chỉ trả đủ trong bản đầy đủ của mục thư viện.
     public let addedAt: Date?
     public let playedAt: Date?
+    /// Các file của bài trên server; rỗng nếu bài chỉ có ở dịch vụ trực tuyến.
+    public let files: [FileRef]
+    /// Mọi nguồn của bài đều là file.
+    public let isOnlyFiles: Bool
+    /// Video YouTube gốc. Bài tải bằng yt-dlp có link trong thẻ comment, server trả ở `metadata.description` của bản đầy đủ.
+    public let videoId: String?
 
     enum CodingKeys: String, CodingKey {
         case addedAt = "date_added", playedAt = "last_played"
@@ -73,6 +79,8 @@ public struct MediaItem: Decodable, Hashable, Sendable {
         case year, owner, isEditable = "is_editable", position, isDynamic = "is_dynamic", artists, album, image, metadata
         case mappings = "provider_mappings"
     }
+
+    private struct Details: Decodable { let description: String? }
 
     private struct Mapping: Decodable {
         let item_id: String
@@ -108,6 +116,13 @@ public struct MediaItem: Decodable, Hashable, Sendable {
         let mappings = (try? c.decode([Lossy<Mapping>].self, forKey: .mappings))?.compactMap(\.value) ?? []
         bestFormat = mediaType == "track" ? mappings.filter { $0.available != false }.compactMap(\.audio_format).filter { $0.quality != nil }
             .max { ($0.quality!, $0.bitDepth, $0.sampleRate) < ($1.quality!, $1.bitDepth, $1.sampleRate) } : nil
+        let local = mediaType == "track" ? mappings.filter { $0.provider_domain.hasPrefix("filesystem_local") } : []
+        files = local.map { FileRef(source: $0.provider_instance, path: $0.item_id) }
+        isOnlyFiles = !local.isEmpty && local.count == mappings.count
+        videoId = mediaType != "track" ? nil
+            : mappings.first { $0.provider_domain == "ytmusic" && YouTube.isId($0.item_id) }?.item_id
+            ?? (provider.hasPrefix("ytmusic") && YouTube.isId(itemId) ? itemId : nil)
+            ?? (try? c.decode(Details.self, forKey: .metadata))?.description.flatMap(YouTube.id(link:))
         for m in mappings {
             for source in [m.provider_instance, m.provider_domain] {
                 let alias = "\(source)://\(mediaType)/\(m.item_id)"

@@ -255,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         add("HA Music", [
             own("Kiểm tra bản mới…", #selector(checkUpdate)),
             .separator(),
+            own("Ổ nhạc trên mạng…", #selector(musicFolders)),
             own("Sửa giao diện (theme.json)…", #selector(editTheme), ","),
             own("Nạp lại giao diện", #selector(reloadTheme), "r"),
             .separator(),
@@ -281,6 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             .separator(),
             own("Thích / Bỏ thích bài đang phát", #selector(like), "l"),
             own("Radio theo bài đang phát", #selector(radio), "r", [.command, .shift]),
+            own("Mở bài đang phát trên YouTube", #selector(openOnYouTube), "y", [.command, .shift]),
             .separator(),
             own("Playlist mới…", #selector(newPlaylist), "n", [.command, .shift]),
         ])
@@ -310,6 +312,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     @objc private func volumeDown() { store.setVolume((store.player?.volume ?? 0) - 5) }
     @objc private func like() { store.toggleLikeCurrent() }
     @objc private func radio() { if let media = store.current?.media, media.kind == .track { store.startRadio(media) } }
+    @objc private func openOnYouTube() { if let media = store.current?.media, media.kind == .track { store.openOnYouTube(media) } }
+    @objc private func musicFolders() { if store.phase == .ready { openWindow(); store.dialog = .folders } }
     @objc private func newPlaylist() { if store.phase == .ready { openWindow(); store.dialog = .create(adding: []) } }
     @objc private func goBack() { store.back() }
     @objc private func search() { openWindow(); store.showNowPlaying = false; store.focusSearch += 1 }

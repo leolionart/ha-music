@@ -53,6 +53,8 @@ Gợi ý lấy từ hai nơi: thể loại gắn trên bài trong thư viện, r
 
 - **Gắn thể loại:** bấm chuột phải vào bài, chọn **Gắn thể loại…** rồi gõ, ví dụ Drill. Làm trên album hay playlist thì gắn cho mọi bài bên trong. Nhãn lưu trên Music Assistant, không mất khi quét lại thư viện và mọi thiết bị đều thấy. Cần tài khoản có quyền quản lý thư viện; bài chưa có trong thư viện sẽ được lưu vào.
 - **Xoá bài, playlist:** bấm chuột phải rồi chọn **Xoá…**. Playlist tạo trong Music Assistant bị xoá hẳn. Bài hát và playlist từ file hay dịch vụ nhạc thì app không xoá được bản gốc, nên đánh dấu "không thích" trên server (với YouTube Music, dấu này được gửi lên cả tài khoản của bạn) và ẩn đi; lấy lại trong menu lọc, mục **Đã xoá**. App khác vẫn thấy chúng, và playlist mặc định như 500 Random tracks vẫn có thể phát trúng.
+- **Xoá cả file trên ổ mạng:** vào menu **HA Music → Ổ nhạc trên mạng…**, chọn đúng thư mục mà Music Assistant đang đọc (ví dụ thư mục chia sẻ của NAS đã mở trong Finder). App so với thư viện, không khớp thì không nhận. Từ đó hộp xoá bài hiện đường dẫn file và nút **Xoá cả file**: xoá hẳn file nhạc cùng ảnh bìa, lời, file nfo cùng tên, app không khôi phục được.
+- **Mở trên YouTube:** bấm chuột phải vào bài, hoặc `⇧⌘Y` cho bài đang phát. Bài tải bằng yt-dlp có lưu link trong thẻ comment thì mở đúng video. Nếu có công cụ tự tải nhạc đã thích, hãy bỏ thích ở đây trước khi xoá, kẻo bài bị tải lại.
 - **Lưu radio:** bấm chuột phải, chọn **Lưu radio**, hoặc bấm **Radio mới** trong mục Radio để chọn thể loại. Đài radio trên mạng lưu vào thư viện cũng nằm ở đây.
 
 - **Radio:** bấm chuột phải vào bài, hoặc `⇧⌘R` cho bài đang phát. Bài đang nghe không bị ngắt, server tự nối bài mới mãi.

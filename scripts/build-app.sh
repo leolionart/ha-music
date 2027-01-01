@@ -7,7 +7,7 @@ source scripts/env.sh
 
 name="HA Music"
 app="build/$name.app"
-version=0.8.0
+version=0.9.0
 identity="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/"/{print $2; exit}')}"
 
 swift build -c release --product Nhip
@@ -31,6 +31,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>NSLocalNetworkUsageDescription</key><string>Để tìm và kết nối Home Assistant, Music Assistant trong mạng nhà.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Để xoá file nhạc trên ổ mạng khi bạn chọn xoá cả file.</string>
   <key>NSBonjourServices</key><array><string>_mass._tcp</string><string>_home-assistant._tcp</string></array>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 </dict></plist>

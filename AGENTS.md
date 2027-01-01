@@ -8,6 +8,8 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | Trạng thái app và mọi thao tác | `Sources/Nhip/Store.swift` |
 | Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/Nhip/Playlists.swift` |
 | Menu lọc, gắn thể loại, radio theo thể loại | `Sources/Nhip/Genres.swift` |
+| Mở YouTube, nối ổ nhạc, hộp xoá bài | `Sources/Nhip/Folders.swift` |
+| Tìm và xoá file nhạc, đọc mã video | `Sources/NhipCore/MusicFolder.swift` |
 | Phím media và Control Center | `Sources/Nhip/MediaKeys.swift` |
 | Phát nhạc trên máy này (giao thức Sendspin) | `Sources/NhipCore/LocalPlayer.swift` |
 | Cập nhật trong app từ GitHub Releases | `Sources/NhipCore/Updater.swift`, `Sources/Nhip/Updates.swift` |
@@ -54,7 +56,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Danh sách dài** trả từng trang 500 mục; server có thể gửi thêm nhiều phần (`partial`).
 - **Đăng nhập Home Assistant:** `auth/authorization_url` với `return_url` là cổng loopback; server trả token trong tham số `code`. `auth/exchange` (PKCE) chỉ dùng được qua Remote Access.
 - **Quầng sáng** tính một lần trên ảnh 96px rồi phóng to. Đừng thay bằng `.blur()` động, tốn GPU liên tục.
-- **Giao diện tự vẽ:** không dùng menu, hộp thoại, Picker, Slider, sidebar hay toolbar mặc định của macOS. Dùng `Controls.swift`: `.pill`, `Segments`, `LevelSlider`, `KnobTrack` (thanh có núm kéo), `inputBox()`, `MenuButton`, `rightClickMenu`; hộp thoại qua `Store.dialog`. Ngoại lệ: thanh menu của hệ thống, ba nút cửa sổ, popover menu bar.
+- **Giao diện tự vẽ:** không dùng menu, hộp thoại, Picker, Slider, sidebar hay toolbar mặc định của macOS. Dùng `Controls.swift`: `.pill`, `Segments`, `LevelSlider`, `KnobTrack` (thanh có núm kéo), `inputBox()`, `MenuButton`, `rightClickMenu`; hộp thoại qua `Store.dialog`. Ngoại lệ: thanh menu của hệ thống, ba nút cửa sổ, popover menu bar, hộp chọn thư mục (`NSOpenPanel`).
 - **Hiệu ứng** dùng `Motion.swift`, luôn xét `Motion.reduced`. Không để hiệu ứng lặp mãi ngoài lúc đang tải, vì tốn CPU khi rảnh.
 - **Dòng của `List`** được tạo muộn hơn view cha, nên hiệu ứng lúc hiện phải do từng dòng tự giữ trạng thái (`reveal`). `.animation(value:)` đặt ngoài `List` làm các dòng cũ và mới bay đè lên nhau; chỉ cần đổi độ mờ thì dùng `.animation(_:) { $0.opacity(…) }`.
 - **View đang mờ đi trong `ZStack`** bị đẩy xuống dưới cùng; có lớp đục như `WindowGlass` thì phải đặt `zIndex`, nếu không nó mất ngay.
@@ -70,6 +72,8 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Sửa playlist** chạy nền trên server, có khi chờ vài giây: dùng `Client.runTask` để đợi xong và bắt lỗi. Vị trí bài tính từ 1; luôn gửi kèm `uri` để server từ chối khi danh sách trên màn hình đã cũ.
 - **Đổi tên playlist** phải gửi lại nguyên bản ghi với `overwrite`, thiếu trường nào là mất trường đó.
 - **Xoá** (`Client.erase`): `music/library/remove_item` chỉ xoá bản ghi, lần quét sau thêm lại từ file hay dịch vụ nhạc. Chỉ playlist `builtin` và radio đã lưu mới dùng lệnh đó; còn lại đánh dấu `favorite = false` và ẩn bằng `Store.isErased`. Đừng gọi `remove_item` trên mục đã đánh dấu: dấu sẽ mất theo. Server cũ trả `false` cho mọi mục chưa thích, nên phải qua `canErase`.
+- **Xoá file** (`MusicFolder`): server không có lệnh xoá file, app tự xoá qua ổ mạng đã gắn trên Mac. Mã bài của nguồn `filesystem_local` là đường dẫn tính từ gốc nguồn. Chỉ lưu thư mục khi ít nhất nửa số bài mẫu có thật trong đó; đừng bỏ bước này, nó chặn xoá nhầm chỗ. Chỉ khi mọi file của bài đã mất mới gọi `remove_item`.
+- **Link YouTube gốc** nằm ở `metadata.description` (server chép từ thẻ comment), chỉ có trong bản đầy đủ. Chỉ nhận khi cả mô tả là một link, vì mô tả dài hay chứa link của bài khác.
 - **Quét bài mới** (`Client.scan`): server tự quét file mỗi 12 giờ, dịch vụ trực tuyến mỗi 24 giờ. Lúc quét server không bắn `media_item_added`, chỉ bắn một `music_sync_completed` khi xong hết. Ngày thêm và lần nghe gần nhất chỉ có khi gọi `library_items` với `summary = false`; bài trong playlist không có hai ngày này.
 - **Radio** là phát `radio_playlist://playlist/<uri gốc>`; `replace_next` giữ nguyên bài đang nghe. Bài mà nguồn không có gợi ý thì server chèn bài ngẫu nhiên, nên luôn lấy gốc qua `Client.radioSeed`: bài đó, hoặc thể loại hẹp nhất của nó.
 - **Radio đã lưu** là playlist có nguồn `radio_playlist` (`isSavedRadio`), server đặt tên thêm " Endless Mix". App chỉ hiện nó ở mục Radio.

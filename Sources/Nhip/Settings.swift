@@ -97,6 +97,11 @@ enum Saved {
         get { Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "scanned.at")) }
         set { UserDefaults.standard.set(newValue.timeIntervalSince1970, forKey: "scanned.at") }
     }
+    /// Thư mục của từng nguồn nhạc mà máy này mở được, lưu dạng bookmark để macOS tự nối lại ổ mạng khi cần.
+    static var folders: [String: Data] {
+        get { UserDefaults.standard.dictionary(forKey: "music.folders") as? [String: Data] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "music.folders") }
+    }
     static var player: String? {
         get { UserDefaults.standard.string(forKey: "player") }
         set { UserDefaults.standard.set(newValue, forKey: "player") }

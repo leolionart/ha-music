@@ -265,3 +265,57 @@ func installsPublishedRelease() async throws {
     #expect(Client.youTubePage("Sơn Tùng & a+b").absoluteString
         == "https://www.youtube.com/results?search_query=S%C6%A1n%20T%C3%B9ng%20%26%20a%2Bb")
 }
+
+@Test func youTubeIdOnlyFromAPlainLink() {
+    #expect(YouTube.id(link: "https://www.youtube.com/watch?v=abcDEF-_123&t=5") == "abcDEF-_123")
+    #expect(YouTube.id(link: " https://youtu.be/abcDEF-_123\n") == "abcDEF-_123")
+    #expect(YouTube.id(link: "https://music.youtube.com/watch?v=abcDEF-_123") == "abcDEF-_123")
+    #expect(YouTube.id(link: "Nghe thêm: https://www.youtube.com/watch?v=abcDEF-_123") == nil)
+    #expect(YouTube.id(link: "https://example.org/watch?v=abcDEF-_123") == nil)
+    #expect(YouTube.id(link: "https://www.youtube.com/watch?v=ngan") == nil)
+}
+
+@Test func trackKnowsItsFilesAndVideo() throws {
+    let item: MediaItem = try decode(#"""
+    {"item_id":"7","provider":"library","name":"Bài","media_type":"track","uri":"library://track/7",
+     "metadata":{"description":"https://www.youtube.com/watch?v=abcDEF-_123"},
+     "provider_mappings":[{"item_id":"a/b.ogg","provider_domain":"filesystem_local","provider_instance":"filesystem_local--x"}]}
+    """#)
+    #expect(item.files == [FileRef(source: "filesystem_local--x", path: "a/b.ogg")])
+    #expect(item.isOnlyFiles)
+    #expect(item.videoId == "abcDEF-_123")
+    let online: MediaItem = try decode(#"""
+    {"item_id":"8","provider":"library","name":"Bài","media_type":"track","uri":"library://track/8",
+     "provider_mappings":[{"item_id":"a/b.ogg","provider_domain":"filesystem_local","provider_instance":"filesystem_local--x"},
+                          {"item_id":"abcDEF-_456","provider_domain":"ytmusic","provider_instance":"ytmusic--y"}]}
+    """#)
+    #expect(!online.isOnlyFiles)
+    #expect(online.videoId == "abcDEF-_456")
+}
+
+/// Xoá một bài chỉ được đụng tới file của bài đó.
+@Test func deletingATrackKeepsEverythingElse() throws {
+    let files = FileManager.default
+    let base = files.temporaryDirectory.appending(path: "nhip-\(UUID().uuidString)"), root = base.appending(path: "nhac")
+    defer { try? files.removeItem(at: base) }
+    try files.createDirectory(at: root.appending(path: "a"), withIntermediateDirectories: true)
+    func put(_ path: String) throws { try Data("x".utf8).write(to: base.appending(path: path)) }
+    for name in ["Bài.ogg", "Bài.jpg", "Bài.nfo", "Bài.txt", "Bài 2.jpg", "Bài.remix.jpg", "cover.jpg", "đôi.flac", "đôi.mp3", "đôi.jpg"] { try put("nhac/a/\(name)") }
+    try put("ngoai.ogg")
+    try files.createSymbolicLink(at: root.appending(path: "ra-ngoai"), withDestinationURL: base)
+
+    #expect(MusicFolder.locate("../ngoai.ogg", in: root) == nil)
+    #expect(MusicFolder.locate("ra-ngoai/ngoai.ogg", in: root) == nil)
+    #expect(MusicFolder.locate("/a/Bài.ogg", in: root) == nil)
+    #expect(MusicFolder.locate("a", in: root) == nil)
+    #expect(MusicFolder.locate("a/Bài.jpg", in: root) == nil)
+    #expect(MusicFolder.locate("", in: root) == nil)
+    #expect(MusicFolder.root(from: root.appending(path: "a"), holding: ["a/Bài.ogg", "a/mất.ogg"])?.lastPathComponent == "nhac")
+    #expect(MusicFolder.root(from: root, holding: ["b/Bài.ogg"]) == nil)
+    #expect(MusicFolder.root(from: root, holding: []) == nil)
+
+    try MusicFolder.delete(#require(MusicFolder.locate("a/Bài.ogg", in: root)))
+    try MusicFolder.delete(#require(MusicFolder.locate("a/đôi.flac", in: root)))
+    let left = Set(try files.contentsOfDirectory(atPath: root.appending(path: "a").path(percentEncoded: false)).map(\.precomposedStringWithCanonicalMapping))
+    #expect(left == ["Bài.txt", "Bài 2.jpg", "Bài.remix.jpg", "cover.jpg", "đôi.mp3", "đôi.jpg"])
+}

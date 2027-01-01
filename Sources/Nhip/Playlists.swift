@@ -11,6 +11,7 @@ enum Dialog {
     case clearQueue
     case update(Release)
     case tag([MediaItem])
+    case folders
 }
 
 extension MediaItem {
@@ -58,8 +59,8 @@ extension Store {
         }
     }
 
-    /// Xoá một bài khỏi thư viện và mọi playlist sửa được.
-    func erase(_ track: MediaItem) {
+    /// Xoá một bài khỏi thư viện và mọi playlist sửa được. `files` là các file nhạc cần xoá hẳn khỏi ổ mạng.
+    func erase(_ track: MediaItem, files: [URL] = []) {
         show("Đang xoá \(track.title)…", seconds: 60)
         perform { [weak self] client in
             try await client.erase(track)
@@ -67,6 +68,14 @@ extension Store {
             var failed: [String] = []
             for playlist in self?.myPlaylists ?? [] {
                 do { if try await client.drop(track, fromPlaylist: playlist) { self?.playlistChanged(playlist) } } catch { failed.append(playlist.name) }
+            }
+            if !files.isEmpty {
+                do { try await Task.detached { for file in files { try MusicFolder.delete(file) } }.value } catch {
+                    self?.show("Đã ẩn \(track.title), nhưng không xoá được file: \(error.localizedDescription)", seconds: 10)
+                    return
+                }
+                // file đã mất hết thì bỏ luôn bản ghi; còn nguồn khác thì giữ dấu để bài không hiện lại
+                if track.isOnlyFiles, track.provider == "library", files.count == track.files.count { try await client.removeFromLibrary(track) }
             }
             self?.show(failed.isEmpty ? "Đã xoá \(track.title)." : "Đã xoá \(track.title), nhưng chưa bỏ được khỏi \(failed.joined(separator: ", ")).")
         }
@@ -189,7 +198,12 @@ struct Dialogs: ViewModifier {
                 if let dialog = store.dialog {
                     Color.black.opacity(0.28).contentShape(.rect).onTapGesture { store.dialog = nil }
                     Group {
-                        if case .tag(let items) = dialog { TagPanel(items: items) } else { DialogPanel(dialog: dialog) }
+                        switch dialog {
+                        case .tag(let items): TagPanel(items: items)
+                        case .erase(let track): ErasePanel(track: track)
+                        case .folders: FoldersPanel()
+                        default: DialogPanel(dialog: dialog)
+                        }
                     }
                     .transition(.scale(scale: 0.94).combined(with: .opacity))
                 }
@@ -211,7 +225,7 @@ private struct DialogPanel: View {
     private var needsName: Bool {
         switch dialog {
         case .create, .rename, .saveQueue: true
-        case .delete, .erase, .clearQueue, .update, .tag: false
+        case .delete, .erase, .clearQueue, .update, .tag, .folders: false
         }
     }
 
@@ -256,10 +270,9 @@ private struct DialogPanel: View {
         case .rename(let playlist): store.rename(playlist, to: clean)
         case .saveQueue: store.saveQueue(as: clean)
         case .delete(let playlist): store.delete(playlist)
-        case .erase(let track): store.erase(track)
         case .clearQueue: store.clearQueue()
         case .update(let release): store.install(release)
-        case .tag: break
+        case .tag, .erase, .folders: break
         }
     }
 
@@ -267,11 +280,11 @@ private struct DialogPanel: View {
         switch dialog {
         case .create: "Playlist mới"
         case .rename: "Đổi tên playlist"
-        case .delete(let item), .erase(let item): "Xoá “\(item.title)”?"
+        case .delete(let item): "Xoá “\(item.title)”?"
         case .saveQueue: "Lưu hàng đợi thành playlist"
         case .clearQueue: "Xoá hàng đợi?"
         case .update(let release): "Cập nhật lên HA Music \(release.version)?"
-        case .tag: ""
+        case .tag, .erase, .folders: ""
         }
     }
 
@@ -283,8 +296,6 @@ private struct DialogPanel: View {
         case .delete(let playlist):
             playlist.isKeptByServer ? "Playlist bị xoá hẳn trên server, không hoàn tác được. Các bài hát vẫn còn."
                 : "Playlist biến mất khỏi app và không quay lại khi server quét. Bản gốc ở nguồn nhạc vẫn còn; lấy lại trong menu lọc của trang Playlist, mục Đã xoá."
-        case .erase:
-            "Bài biến mất khỏi thư viện, các playlist của bạn và radio, không quay lại khi server quét. File gốc ở nguồn nhạc vẫn còn; lấy lại trong menu lọc của trang Bài hát, mục Đã xoá."
         case .clearQueue: "Nhạc đang phát sẽ dừng."
         case .update(let release):
             // chỉ lấy phần thay đổi, bỏ hướng dẫn cài lần đầu ở dưới
@@ -299,10 +310,10 @@ private struct DialogPanel: View {
         case .create: "Tạo"
         case .rename: "Đổi tên"
         case .saveQueue: "Lưu"
-        case .delete, .erase: "Xoá"
+        case .delete: "Xoá"
         case .clearQueue: "Xoá hàng đợi"
         case .update: "Cập nhật"
-        case .tag: ""
+        case .tag, .erase, .folders: ""
         }
     }
 }
@@ -335,6 +346,7 @@ extension Store {
         if [.track, .album, .playlist].contains(item.kind), !item.isDynamic {
             list.append(.action(item.kind == .track ? "Gắn thể loại…" : "Gắn thể loại cho mọi bài…", "tag") { self.dialog = .tag([item]) })
         }
+        if item.kind == .track { list.append(.action("Mở trên YouTube", "play.rectangle") { self.openOnYouTube(item) }) }
         if item.provider != "library" { list.append(.action("Lưu vào thư viện", "square.and.arrow.down") { self.saveToLibrary(item) }) }
         if item.kind == .track || item.kind == .album {
             let artists = (item.artists ?? []).filter { $0.uri != nil }
@@ -392,6 +404,7 @@ extension Store {
                 .action("Radio theo bài đang phát", "dot.radiowaves.left.and.right") { self.startRadio(song) },
                 .action("Lưu radio theo bài đang phát", "plus.circle") { self.saveRadio(song) },
                 .action("Gắn thể loại cho bài đang phát…", "tag") { self.dialog = .tag([song]) },
+                .action("Mở bài đang phát trên YouTube", "play.rectangle") { self.openOnYouTube(song) },
             ]
         }
         return list + [
@@ -411,6 +424,7 @@ extension Store {
         if media.kind == .track { list.append(.action("Radio theo bài này", "dot.radiowaves.left.and.right") { self.startRadio(media) }) }
         list.append(.submenu("Thêm vào playlist", "music.note.list", addMenu([media])))
         if media.kind == .track { list.append(.action("Gắn thể loại…", "tag") { self.dialog = .tag([media]) }) }
+        if media.kind == .track { list.append(.action("Mở trên YouTube", "play.rectangle") { self.openOnYouTube(media) }) }
         list.append(.action(isLiked(media) ? "Bỏ thích" : "Thích", isLiked(media) ? "heart.slash" : "heart") { self.toggleLike(media) })
         if canErase, media.kind == .track, media.provider == "library", !isErased(media) {
             list += [.divider, .action("Xoá bài hát…", "trash", destructive: true) { self.dialog = .erase(media) }]

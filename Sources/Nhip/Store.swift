@@ -44,6 +44,9 @@ final class Store {
     /// Trạng thái đã xoá mới hơn dữ liệu đã tải, theo uri.
     private var erased: [String: Bool] = [:]
 
+    /// Thư mục đã nối của từng nguồn nhạc, theo mã nguồn.
+    var folders = Saved.folders
+
     var route = Route.favorites(.track)
     private(set) var history: [Route] = []
     /// 1 khi mở trang mới, -1 khi quay lại, 0 khi đổi thẻ; trang mới trượt vào theo hướng này.

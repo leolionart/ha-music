@@ -13,6 +13,8 @@ enum Preview {
     /// Bật chế độ sửa playlist và thẻ Cùng style để chụp.
     static var editing: Bool { get { flags.editing } set { flags.editing = newValue } }
     static var erased: Bool { get { flags.erased } set { flags.erased = newValue } }
+    /// Trang web app định mở; chế độ thử không mở trình duyệt thật.
+    static var opened: URL?
     static var isRequested: Bool { env["NHIP_PREVIEW"] != nil }
 
     static func run(_ store: Store, statusButton: @escaping () -> NSView?, _ open: @escaping () -> NSWindow) {
@@ -55,6 +57,7 @@ enum Preview {
                     exit(0)
                 }
                 if env["NHIP_ERASE"] != nil { try await erase(store, window, folder); exit(0) }
+                if let path = env["NHIP_FOLDER"] { try await folders(store, window, folder, URL(filePath: path)); exit(0) }
                 if env["NHIP_STYLE"] != nil { try await style(store, window, folder); exit(0) }
                 if env["NHIP_README"] != nil { return try await readme(store, window, folder) }
                 try await shot(window, folder, "1-yeu-thich")
@@ -511,6 +514,67 @@ enum Preview {
         store.restore(list)
         try await check("khôi phục playlist") { store.playlists.contains { $0.uri == list.uri } }
         erased = false
+    }
+
+    /// NHIP_FOLDER=<thư mục nhạc của server thử>: mở bài trên YouTube, nối thư mục, rồi XOÁ THẬT file của bài đầu tiên có link.
+    private static func folders(_ store: Store, _ window: NSWindow, _ folder: URL, _ root: URL) async throws {
+        func check(_ what: String, _ ok: () async -> Bool) async throws {
+            for _ in 0..<100 { if await ok() { return print("đạt:", what) }; try await Task.sleep(for: .milliseconds(100)) }
+            print("HỎNG:", what, store.message ?? "")
+        }
+        guard let client = store.client, let source = try await client.fileSources().first else { return print("HỎNG: thiếu nguồn file") }
+        store.folders = [:]
+        let songs = try await client.library(.track)
+        guard let song = songs.first(where: { $0.videoId != nil && $0.isOnlyFiles }), let plain = songs.first(where: { $0.videoId == nil }) else { return print("HỎNG: thiếu bài có link hoặc bài không link") }
+        let list = try await client.createPlaylist("Thử xoá file")
+        try await client.add(songs.map(\.uri), toPlaylist: list)
+        store.reloadPlaylists()
+        try await check("thấy playlist") { store.myPlaylists.contains { $0.uri == list.uri } }
+        guard let inList = try await client.tracks(in: list).first(where: song.isSame) else { return print("HỎNG: playlist thiếu bài") }
+        store.go(.library(.track))
+        for (what, item) in [("thư viện", song), ("playlist", inList)] {
+            opened = nil
+            store.openOnYouTube(item)
+            try await check("mở đúng video từ \(what)") { opened == YouTube.page(song.videoId!) }
+        }
+        opened = nil
+        store.openOnYouTube(plain)
+        try await check("không có link thì tìm theo tên") { opened?.path() == "/results" }
+
+        store.dialog = .erase(song)
+        try await Task.sleep(for: .seconds(1))
+        try await shot(window, folder, "70-chua-noi")
+        store.dialog = .folders
+        try await Task.sleep(for: .seconds(1))
+        try await shot(window, folder, "71-o-nhac")
+        do { try await store.connect(FileManager.default.temporaryDirectory, to: source, remember: false); print("HỎNG: nhận thư mục sai") } catch { print("đạt: từ chối thư mục sai:", error.localizedDescription) }
+        // chọn sâu một cấp vẫn phải ra đúng gốc
+        let path = song.files[0].path
+        try await store.connect(root.appending(path: path).deletingLastPathComponent(), to: source, remember: false)
+        try await check("nhận ra thư mục gốc") { await store.folder(of: source.id)?.resolvingSymlinksInPath().pathComponents == root.resolvingSymlinksInPath().pathComponents }
+        store.dialog = nil
+        try await Task.sleep(for: .milliseconds(400))
+        store.dialog = .folders
+        try await Task.sleep(for: .seconds(1))
+        try await shot(window, folder, "72-da-noi")
+        store.dialog = .erase(inList)
+        try await Task.sleep(for: .seconds(1))
+        try await shot(window, folder, "73-xoa-ca-file")
+        store.dialog = nil
+        let full = try await client.item(uri: inList.uri), files = await store.located(full)
+        print(files.count == 1 ? "đạt:" : "HỎNG:", "tìm thấy file", files.map(\.lastPathComponent))
+        store.erase(full, files: files)
+        try await check("xoá file") { store.message?.hasPrefix("Đã xoá") == true && !FileManager.default.fileExists(atPath: files[0].path(percentEncoded: false)) }
+        try await check("mất khỏi thư viện và playlist") {
+            let left = (try? await client.library(.track)) ?? [song], tracks = (try? await client.tracks(in: list)) ?? [song]
+            return !left.contains(where: song.isSame) && !tracks.contains(where: song.isSame)
+        }
+        _ = try await client.scan(localOnly: true)
+        try await Task.sleep(for: .seconds(6))
+        let after = try await client.library(.track)
+        print(after.count == songs.count - 1 && !after.contains(where: song.isSame) ? "đạt:" : "HỎNG:", "quét lại không quay về, các bài khác còn nguyên")
+        try await shot(window, folder, "74-con-lai")
+        try await client.removeFromLibrary(list)
     }
 
     /// NHIP_STYLE=1: menu lọc, gắn thể loại, bài cùng style, lưu radio. Tạo rồi tự xoá dữ liệu thử.
