@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     /// Thu cửa sổ chính thành mini player nổi trên mọi cửa sổ khác.
     @objc func showMini() {
         if mini == nil {
-            let mini = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 330, height: 300), styleMask: [.borderless, .closable], backing: .buffered, defer: false)
+            let mini = MainWindow(contentRect: NSRect(x: 0, y: 0, width: CoverPlayer.size, height: CoverPlayer.size), styleMask: [.borderless, .closable], backing: .buffered, defer: false)
             mini.isPreview = window?.isPreview ?? false
             mini.title = "HA Music mini"
             mini.isOpaque = false
@@ -143,16 +143,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             mini.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             mini.isReleasedWhenClosed = false
             mini.delegate = self
-            let host = NSHostingController(rootView: MiniPlayer(floating: true, close: { [weak self] in self?.mini?.close() }) { [weak self] in
+            let host = NSHostingController(rootView: CoverPlayer(close: { [weak self] in self?.mini?.close() }) { [weak self] in
                 self?.openWindow()
             }.environment(store))
             host.sizingOptions = .preferredContentSize
             mini.contentViewController = host
-            mini.setContentSize(host.sizeThatFits(in: NSSize(width: 330, height: 1000)))
+            mini.setContentSize(NSSize(width: CoverPlayer.size, height: CoverPlayer.size))
             // lần đầu nằm ở góc trên phải cửa sổ chính, sau đó nhớ chỗ người dùng đặt
             if mini.isPreview || !mini.setFrameUsingName("mini"), let frame = window?.frame {
                 mini.setFrameTopLeftPoint(NSPoint(x: frame.maxX - mini.frame.width, y: frame.maxY))
             }
+            // chỗ đã lưu có thể kèm cỡ của bản cũ
+            mini.setContentSize(NSSize(width: CoverPlayer.size, height: CoverPlayer.size))
             if !mini.isPreview { mini.setFrameAutosaveName("mini") }
             self.mini = mini
         }

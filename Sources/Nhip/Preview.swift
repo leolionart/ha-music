@@ -178,12 +178,44 @@ enum Preview {
         print("cỡ mini:", mini.frame.size)
         try await shot(mini, folder, "22-mini-noi")
         check(store.isPlaying, "vẫn phát khi chuyển sang mini")
-        try await click(mini, 60, 71)
+        func hover(_ on: Bool) async throws {
+            func find(_ view: NSView) -> HoverArea.Area? { view as? HoverArea.Area ?? view.subviews.lazy.compactMap(find).first }
+            guard let area = find(mini.contentView!), let event = NSEvent.enterExitEvent(with: on ? .mouseEntered : .mouseExited, location: .zero, modifierFlags: [], timestamp: 0,
+                                                                                        windowNumber: mini.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)
+            else { return print("HỎNG: không có vùng bắt chuột") }
+            if on { area.mouseEntered(with: event) } else { area.mouseExited(with: event) }
+            try await Task.sleep(for: .milliseconds(900))
+        }
+        print("chuột thật nằm trong mini:", mini.frame.contains(NSEvent.mouseLocation))
+        // chưa rê chuột thì chỗ của nút phát không bấm được
+        try await click(mini, 150, 184)
+        check(store.isPlaying, "nút ẩn không nhận bấm")
+        try await hover(true)
+        try await shot(mini, folder, "28-mini-re-chuot")
+        try await click(mini, 150, 184)
+        check(!store.isPlaying, "rê chuột vào thì bấm được nút dừng")
+        store.playPause()
+        let before = store.palette?.key
+        if let other = try await store.client?.library(.track).first(where: { $0.name == "Drill bến cảng" }) { store.play([other]) }
+        for _ in 0..<40 where store.palette?.key == before { try await Task.sleep(for: .milliseconds(200)) }
+        check(before != nil && store.palette != nil && store.palette?.key != before, "màu mini đổi theo bìa bài mới")
+        try await shot(mini, folder, "27-mini-doi-mau")
+        try await click(mini, 29, 29)
+        try await hover(false)
         try await shot(mini, folder, "23-mini-menu")
         NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: mini.windowNumber,
                                          context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!, atStart: false)
         try await Task.sleep(for: .milliseconds(500))
-        try await click(mini, mini.frame.width / 2, 32)
+        try await shot(mini, folder, "29-mini-roi-chuot")
+        try await hover(true)
+        try await shot(mini, folder, "31-mini-nut")
+        try await hover(false)
+        store.clearQueue()
+        for _ in 0..<30 where store.current != nil { try await Task.sleep(for: .milliseconds(200)) }
+        try await Task.sleep(for: .milliseconds(1000))
+        check(store.current == nil, "xoá được hàng đợi")
+        try await shot(mini, folder, "30-mini-trong")
+        try await click(mini, 25, mini.frame.height - 25)
         let main = NSApp.windows.first { $0 is MainWindow && $0.isVisible && $0.styleMask.contains(.titled) }
         check(app.mini == nil && !mini.isVisible && main != nil, "nút trong mini mở lại cửa sổ chính")
         app.showMini()

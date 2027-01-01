@@ -19,6 +19,7 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | Hiệu ứng chuyển động, khung giữ chỗ, trái tim | `Sources/Nhip/Motion.swift` |
 | Màu, nền kính và quầng sáng từ bìa | `Sources/Nhip/Glow.swift` |
 | Màn hình | `RootView.swift`, `SignInView.swift`, `ContentPane.swift`, `PlayerBar.swift` |
+| Mini player nổi | `Sources/Nhip/CoverPlayer.swift` (`MiniPlayer` trong `PlayerBar.swift` là popover menu bar) |
 | Cửa sổ, menu, icon menu bar | `AppDelegate.swift` |
 | Chế độ thử tự chụp ảnh (chỉ bản debug) | `Preview.swift` |
 
@@ -56,10 +57,12 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Danh sách dài** trả từng trang 500 mục; server có thể gửi thêm nhiều phần (`partial`).
 - **Đăng nhập Home Assistant:** `auth/authorization_url` với `return_url` là cổng loopback; server trả token trong tham số `code`. `auth/exchange` (PKCE) chỉ dùng được qua Remote Access.
 - **Quầng sáng** tính một lần trên ảnh 96px rồi phóng to. Đừng thay bằng `.blur()` động, tốn GPU liên tục.
+- **Màu theo bìa** (`CoverColors`) phải gắn ở gốc mỗi cửa sổ: mini player và popover chạy cả khi cửa sổ chính đã đóng.
 - **Giao diện tự vẽ:** không dùng menu, hộp thoại, Picker, Slider, sidebar hay toolbar mặc định của macOS. Dùng `Controls.swift`: `.pill`, `Segments`, `LevelSlider`, `KnobTrack` (thanh có núm kéo), `inputBox()`, `MenuButton`, `rightClickMenu`; hộp thoại qua `Store.dialog`. Ngoại lệ: thanh menu của hệ thống, ba nút cửa sổ, popover menu bar, hộp chọn thư mục (`NSOpenPanel`).
 - **Hiệu ứng** dùng `Motion.swift`, luôn xét `Motion.reduced`. Không để hiệu ứng lặp mãi ngoài lúc đang tải, vì tốn CPU khi rảnh.
 - **Dòng của `List`** được tạo muộn hơn view cha, nên hiệu ứng lúc hiện phải do từng dòng tự giữ trạng thái (`reveal`). `.animation(value:)` đặt ngoài `List` làm các dòng cũ và mới bay đè lên nhau; chỉ cần đổi độ mờ thì dùng `.animation(_:) { $0.opacity(…) }`.
 - **View đang mờ đi trong `ZStack`** bị đẩy xuống dưới cùng; có lớp đục như `WindowGlass` thì phải đặt `zIndex`, nếu không nó mất ngay.
+- **Rê chuột ở cửa sổ nổi** dùng `HoverArea`, vì `.onHover` không bảo đảm chạy khi đang dùng app khác.
 - **Menu** cần `MenuHost` ở gốc mỗi cửa sổ. `onKeys` nhận phím trước mọi nơi khác nên chỉ gắn vào thứ đang mở.
 - **Ô nhập trong `List`** bị macOS tự bật nền trắng khi bấm vào; `MainWindow.makeFirstResponder` tắt nền đó.
 - **`music/search` chung** chỉ lấy vài bài của YouTube Music và bỏ qua nó khi thư viện có bài trùng tên. Muốn đủ thì gửi riêng `media_types: ["track"]` và `providers: ["ytmusic"]` (`Client.searchTracks`).

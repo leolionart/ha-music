@@ -8,14 +8,16 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 | --- | --- |
 | ![Màn Đang phát](docs/screenshots/now-playing.png) | ![Menu chuột phải](docs/screenshots/menu.png) |
 
-<img src="docs/screenshots/mini-player.png" width="320" alt="Player nhỏ trên menu bar">
+| Mini player nổi | Khi rê chuột vào | Trên menu bar |
+| --- | --- | --- |
+| <img src="docs/screenshots/mini-cover.png" width="240" alt="Mini player chỉ có bìa và tên bài"> | <img src="docs/screenshots/mini-hover.png" width="240" alt="Mini player hiện nút điều khiển"> | <img src="docs/screenshots/mini-player.png" width="260" alt="Player nhỏ trên menu bar"> |
 
 Ảnh chụp với nhạc và bìa giả.
 
 ## Tính năng
 
 - Phát ngay trên Mac, hoặc điều khiển bất kỳ loa nào của Music Assistant
-- Mini player nổi trên mọi cửa sổ: bấm nút ở góc trên bên phải
+- Mini player nổi trên mọi cửa sổ: bấm nút ở góc trên bên phải. Bình thường chỉ hiện bìa và tên bài, rê chuột vào mới hiện nút
 - Thích / bỏ thích bài hát, album, nghệ sĩ, playlist, radio ở mọi nơi
 - Thư viện, tìm kiếm, mở nghệ sĩ và album của bài
 - Bài không có trong thư viện thì tự tìm tiếp trên YouTube Music (cần nối trong Music Assistant, tài khoản Premium), hoặc mở kết quả trên youtube.com

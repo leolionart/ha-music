@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- Mini player nổi có giao diện mới: bình thường chỉ hiện bìa lớn, tên bài và vạch tiến độ; rê chuột vào mới hiện nút phát, tua, âm lượng, chọn loa và thả tim. Bấm chuột phải để mở menu của bài.
+- Mini player đổi màu theo bìa khi chuyển bài. Trước đây màu đứng yên nếu cửa sổ chính đã đóng; popover trên menu bar cũng vậy.
+
 ## 0.9.0
 
 - "Mở trên YouTube" trong menu chuột phải của bài hát (bài đang phát: `⇧⌘Y`), để vào đó bỏ thích. Bài tải từ YouTube mở đúng video gốc; bài không có link thì mở trang tìm theo tên.

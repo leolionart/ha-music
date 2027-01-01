@@ -124,7 +124,8 @@ struct SongText: View {
                 QualityBadge(format: store.current?.format)
             }
             Text(store.phase == .offline ? "Mất kết nối, đang thử lại…" : store.current?.media?.artistLine ?? "")
-                .font(.system(size: store.theme.fontSize - 2)).foregroundStyle(.secondary).lineLimit(1)
+                // lineLimit đứng trước để màu chữ theo foregroundStyle của view cha (mini player đặt riêng)
+                .font(.system(size: store.theme.fontSize - 2)).lineLimit(1).foregroundStyle(.secondary)
         }
         .contentTransition(.opacity).animation(.easeInOut(duration: 0.3), value: store.current?.id)
         .help(store.current?.title ?? "")
@@ -445,18 +446,15 @@ struct SimilarPane: View {
     }
 }
 
+/// Player trong popover của icon trên menu bar. Mini player nổi là `CoverPlayer`.
 struct MiniPlayer: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var scheme
-    /// Cửa sổ nổi riêng, thay vì popover của icon trên menu bar.
-    var floating = false
-    var close: () -> Void = {}
     let openApp: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
             NowPlaying(artwork: 60).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, floating ? 34 : 0)
             Scrubber()
             Transport()
             HStack {
@@ -466,21 +464,12 @@ struct MiniPlayer: View {
             Button("Mở HA Music", action: openApp).buttonStyle(PillStyle(height: 28))
         }
         .padding(18).frame(width: 330)
-        .overlay(alignment: .topTrailing) {
-            if floating {
-                Button("Đóng mini player", systemImage: "xmark", action: close)
-                    .labelStyle(.iconOnly).buttonStyle(PillStyle(circle: true, height: 24)).help("Đóng (⌘W)")
-                    .padding(12)
-            }
-        }
-        .background {
-            Backdrop(strength: 1.1).ignoresSafeArea()
-                .contentShape(.rect).gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
-        }
+        .background { Backdrop(strength: 1.1).ignoresSafeArea() }
         .modifier(MenuHost())
-        .clipShape(.rect(cornerRadius: floating ? 24 : 0, style: .continuous))
         // popover vừa mở là macOS khoanh khung vào nút đầu tiên
         .focusEffectDisabled()
         .tint(store.accent(scheme))
+        // cửa sổ chính có thể đã đóng, không ai khác cập nhật màu
+        .modifier(CoverColors())
     }
 }

@@ -6,8 +6,6 @@ struct RootView: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage("sidebar.shown") private var showSidebar = true
 
-    private var artworkURL: URL? { store.current?.artwork.flatMap { store.address?.imageURL($0, pixels: 160) } }
-
     var body: some View {
         ZStack {
             switch store.phase {
@@ -27,11 +25,7 @@ struct RootView: View {
         .focusEffectDisabled(!store.keyboardFocus)
         .tint(store.accent(scheme))
         .font(.system(size: store.theme.fontSize))
-        .task(id: artworkURL) {
-            guard let artworkURL else { return withAnimation(.easeInOut(duration: 0.8)) { store.palette = nil } }
-            let next = await ArtworkLoader.shared.palette(artworkURL)
-            if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.8)) { store.palette = next } }
-        }
+        .modifier(CoverColors())
     }
 
     private var main: some View {

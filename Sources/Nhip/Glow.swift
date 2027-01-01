@@ -93,6 +93,22 @@ struct WindowGlass: NSViewRepresentable {
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
+/// Lấy màu từ bìa bài đang phát cho cả giao diện. Gắn vào gốc của mọi cửa sổ có thể mở một mình.
+struct CoverColors: ViewModifier {
+    @Environment(Store.self) private var store
+
+    private var url: URL? { store.current?.artwork.flatMap { store.address?.imageURL($0, pixels: 160) } }
+
+    func body(content: Content) -> some View {
+        content.task(id: url) {
+            guard let url else { return withAnimation(.easeInOut(duration: 0.8)) { store.palette = nil } }
+            guard store.palette?.key != url else { return }
+            let next = await ArtworkLoader.shared.palette(url)
+            if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.8)) { store.palette = next } }
+        }
+    }
+}
+
 /// Nền cửa sổ: kính trong suốt, nhuộm màu bìa đang phát.
 struct Backdrop: View {
     @Environment(Store.self) private var store
