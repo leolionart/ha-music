@@ -237,6 +237,39 @@ private let env = ProcessInfo.processInfo.environment
         }
     }
 
+    /// Bài chỉ có nhãn chung chung như "Music" thì radio dựng theo nghệ sĩ; nghệ sĩ chỉ có một bài mới dùng nhãn đó.
+    @Test func radioFallsBackToArtist() async throws {
+        let client = try await connect()
+        defer { client.close() }
+        var songs: [MediaItem] = []
+        repeat { songs += try await client.library(.track, offset: songs.count) } while !songs.isEmpty && songs.count % Client.pageSize == 0
+        let counts = Dictionary(songs.flatMap { Set(($0.artists ?? []).compactMap(\.uri)) }.map { ($0, 1) }, uniquingKeysWith: +)
+        func vague(_ least: Int, _ most: Int) async throws -> MediaItem? {
+            for song in songs where (least...most).contains((song.artists ?? []).compactMap { $0.uri.flatMap { counts[$0] } }.max() ?? 0) {
+                let genres = try await client.genres(of: song)
+                if !genres.isEmpty, genres.allSatisfy(\.isBroadGenre) { return song }
+            }
+            return nil
+        }
+        let known = try #require(try await vague(3, .max)), lonely = try #require(try await vague(1, 1))
+        #expect(try await client.radioSeed(for: lonely)?.isBroadGenre != false)
+        let seed = try #require(try await client.radioSeed(for: known))
+        #expect(seed.kind == .artist && known.artists?.contains { $0.uri == seed.uri } == true)
+        // bài trong playlist mang mã của file chứ không phải mã thư viện
+        if let alias = known.aliases.first(where: { $0.hasPrefix("filesystem") }), case let file = try await client.item(uri: alias) {
+            #expect(try await client.radioSeed(for: file)?.uri == seed.uri)
+        }
+        try await withSpeaker(client) { _, queue in
+            try await client.play([Client.radioURI(seed)], on: queue, option: .replace)
+            try await Task.sleep(for: .seconds(2))
+            let state = try await client.get("player_queues/get", ["queue_id": queue], as: PlayQueue.self)
+            let items = try await client.list("player_queues/items", ["queue_id": queue, "limit": 50, "offset": 0], of: QueueItem.self)
+            #expect(state.isRadio && state.isPlaying)
+            #expect(items.contains { $0.media?.artists?.contains { $0.name == seed.name } == true })
+            try await client.run("player_queues/clear", ["queue_id": queue])
+        }
+    }
+
     @Test func thisMacPlaysAsSpeaker() async throws {
         let client = try await connect()
         defer { client.close() }
@@ -306,7 +339,7 @@ private let env = ProcessInfo.processInfo.environment
         defer { client.close() }
         let songs = Array(try await client.library(.track).filter { !$0.aliases.contains { $0.hasPrefix("test") } }.prefix(6))
         try #require(songs.count == 6)
-        for song in songs { #expect(try await client.radioSeed(for: song) == nil) }
+        for song in songs { #expect(try await client.radioSeed(for: song)?.mediaType != "genre") }
         let genre = try await client.genre(named: "Drill \(UUID().uuidString.prefix(6))")
         #expect(try await client.genre(named: genre.name.uppercased()).itemId == genre.itemId, "không tạo trùng thể loại")
         for song in songs { try await client.tag(song, add: [genre]) }

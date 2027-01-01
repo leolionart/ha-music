@@ -149,10 +149,11 @@ extension Store {
             guard let source = try await $0.radioSeed(for: seed) else { self?.show(Self.noStyle, seconds: 6); return }
             try await $0.play([Client.radioURI(source)], on: id, option: keepsSong ? .replaceNext : .replace)
             self?.shelf.remember(seed)
-            self?.show("Radio theo \(seed.name) đã sẵn sàng.")
+            self?.show(source.isBroadGenre ? Self.broadStyle : "Radio theo \(seed.name) đã sẵn sàng.", seconds: source.isBroadGenre ? 8 : 4)
         }
     }
 
+    static let broadStyle = "Chưa biết style của bài này nên radio trộn khá rộng. Gắn thể loại cho bài để đúng gu hơn."
     static let noStyle = "Chưa biết style của bài này. Bấm chuột phải vào bài, chọn Gắn thể loại."
 
     func saveRadio(_ seed: MediaItem) {
@@ -161,7 +162,7 @@ extension Store {
             guard let source = try await $0.radioSeed(for: seed) else { self?.show(Self.noStyle, seconds: 6); return }
             try await $0.saveRadio(source)
             self?.reloadPlaylists()
-            self?.show("Đã lưu radio \(source.name) vào mục Radio.")
+            self?.show("Đã lưu radio \(source.title) vào mục Radio.")
         }
     }
 

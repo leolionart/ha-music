@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- Radio từ bài chưa rõ thể loại (chỉ có nhãn chung chung như "Music" do YouTube gắn) giờ dựng theo nghệ sĩ của bài, không còn trộn ngẫu nhiên cả thư viện. Radio lưu lại cũng mang tên nghệ sĩ.
+- Nghệ sĩ chỉ có một bài thì radio vẫn phải trộn rộng; app báo rõ và gợi ý gắn thể loại.
+
 ## 0.10.0
 
 - Mục Radio thành trang phát nhanh, bấm vào bìa là phát: nghe gần đây, nghe nhiều nhất, bài yêu thích, lâu chưa nghe lại, chưa nghe bao giờ, mới thêm, trộn cả thư viện, và các bộ theo thể loại, theo nghệ sĩ. Các bộ trộn đổi mới mỗi ngày.

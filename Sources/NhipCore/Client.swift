@@ -387,15 +387,30 @@ public final class Client {
         return result
     }
 
-    /// Gốc để dựng radio. Nguồn nhạc không có gợi ý thì dùng thể loại hẹp nhất của bài;
-    /// không có cả hai thì trả nil, vì server sẽ chèn bài ngẫu nhiên.
+    /// Gốc để dựng radio. Nguồn nhạc không có gợi ý thì dùng thể loại hẹp nhất của bài, rồi tới nghệ sĩ có từ hai bài,
+    /// cuối cùng mới tới nhãn chung chung (`isBroadGenre`). Không có gì thì trả nil, vì server sẽ chèn bài ngẫu nhiên.
     public func radioSeed(for item: MediaItem) async throws -> MediaItem? {
         guard item.kind == .track else { return item }
         if let found = try? await suggestions(for: item, limit: 1), !found.isEmpty { return item }
-        var best: (MediaItem, Int)?
+        var best: (MediaItem, Int)?, broad: (MediaItem, Int)?
         for genre in try await genres(of: item) {
             let count = try await tracks(inGenre: genre, limit: 200).count
-            if count > 1, count < best?.1 ?? .max { best = (genre, count) }
+            guard count > 1 else { continue }
+            if genre.isBroadGenre { if count < broad?.1 ?? .max { broad = (genre, count) } }
+            else if count < best?.1 ?? .max { best = (genre, count) }
+        }
+        if let best { return best.0 }
+        return try await artistWithSongs(of: item) ?? broad?.0
+    }
+
+    /// Nghệ sĩ nhiều bài nhất của bài này. Một bài duy nhất thì server chỉ phát lại đúng bài đó.
+    private func artistWithSongs(of track: MediaItem) async throws -> MediaItem? {
+        // bài trong playlist mang mã của file, còn nghệ sĩ phải lấy theo mã thư viện
+        let known = track.provider == "library" ? track : try await item(uri: track.uri)
+        var best: (MediaItem, Int)?
+        for uri in (known.artists ?? []).prefix(4).compactMap(\.uri) {
+            guard let artist = try? await item(uri: uri), let count = try? await tracks(in: artist).count else { continue }
+            if count > 1, count > best?.1 ?? 0 { best = (artist, count) }
         }
         return best?.0
     }

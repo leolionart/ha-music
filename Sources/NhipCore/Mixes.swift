@@ -32,6 +32,11 @@ private struct DayShuffle: RandomNumberGenerator {
     }
 }
 
+extension MediaItem {
+    /// Nhãn không nói gì về kiểu nhạc, radio dựng từ nó gần như trộn ngẫu nhiên.
+    public var isBroadGenre: Bool { mediaType == "genre" && Mix.notGenres.contains(name.lowercased()) }
+}
+
 extension Mix {
     public static let length = 50
 
