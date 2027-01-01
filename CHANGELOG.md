@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- Sửa phím media không dừng hay chuyển bài được sau khi trình duyệt hoặc app khác phát tiếng. App đó vừa dừng là HA Music lấy lại phím nếu nhạc đang phát; đang tạm dừng thì bấm vào cửa sổ app hoặc mini player.
+
 ## 0.9.1
 
 - Mini player nổi có giao diện mới: bình thường chỉ hiện bìa lớn, tên bài và vạch tiến độ; rê chuột vào mới hiện nút phát, tua, âm lượng, chọn loa và thả tim. Bấm chuột phải để mở menu của bài.

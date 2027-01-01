@@ -83,6 +83,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Thể loại** gắn bằng `music/genres/add_media_mapping` (nhãn tay, quét lại không mất), cần mã thư viện của bài. Gỡ phải dùng `exclude_genre_from_media_item`, nếu không nhãn của nguồn nhạc sẽ quay lại.
 - **Thoát app từ `Task`** phải qua `quitFromTask()`; gọi thẳng `NSApp.terminate` thì treo, vì `applicationShouldTerminate` trả `.terminateLater`.
 - **Phím media** chỉ tới app khi đã đặt `MPNowPlayingInfoCenter.playbackState`, kể cả khi nhạc ra loa khác. Chế độ thử không khai báo để không cướp phím, trừ `NHIP_MEDIA=1`.
+- **Mất phím media:** macOS đưa phím cho app *bắt đầu* phát gần nhất và không trả lại khi app đó dừng. `MediaKeys.claim` khai báo lại để lấy về, dựa vào thông báo `com.apple.MediaRemote.nowPlayingActivePlayersIsPlayingDidChange` (không kèm trạng thái). Đừng dò bằng CoreAudio: trình duyệt dừng video vẫn giữ loa mở. Xem ai đang giữ phím: `/usr/bin/log show --last 10m --info --predicate 'process == "mediaremoted" AND eventMessage CONTAINS "ActiveNowPlayingClient changed"'`.
 - **Hàng đợi radio** (`is_dynamic`) không trộn hay lặp được. Đang lặp thì server không cho bật tự phát tiếp.
 - **Chất lượng nhạc** (`AudioFormat.swift`): Hi-Res là lossless trên 16-bit hoặc trên 48 kHz. Bài đang phát lấy theo `streamdetails` vì server có thể phát từ nguồn khác bản tốt nhất.
 - **Tên loa lặp "(AirPlay)":** lỗi của server với loa có tên chỉ một ký tự, ví dụ 💻; `Player.cleanName` xử lý khi hiển thị.

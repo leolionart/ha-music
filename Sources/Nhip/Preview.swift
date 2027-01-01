@@ -457,13 +457,19 @@ enum Preview {
 
     /// NHIP_MEDIA=1: khai báo với macOS rồi giữ mở 25 giây, để gửi thử lệnh media từ tiến trình khác.
     private static func media(_ store: Store) async throws {
-        guard let player = store.players.first(where: { $0.available && $0.name == "Phòng khách" }) else { exit(3) }
+        // không có loa giả thì phát trên máy này, không ra tiếng; loa này tự nối nên phải chờ
+        for _ in 0..<40 where store.localPlayer?.available != true { try await Task.sleep(for: .milliseconds(250)) }
+        guard let player = store.players.first(where: { $0.available && $0.name == "Phòng khách" }) ?? store.localPlayer else { print("HỎNG: không có loa"); exit(3) }
         store.select(player)
         store.play(Array(try await store.client?.library(.track).prefix(5) ?? []))
         try await Task.sleep(for: .seconds(2))
         let keys = MediaKeys(store)
         var last = ""
-        for _ in 0..<250 {
+        // NHIP_MEDIA=dung: đang tạm dừng, lấy lại phím khi người dùng bấm vào cửa sổ
+        let paused = env["NHIP_MEDIA"] == "dung"
+        if paused { store.playPause(); try await Task.sleep(for: .seconds(1)) }
+        for step in 0..<250 {
+            if paused, step == 70 { NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: nil) }
             let now = "\(store.isPlaying ? "phát" : "dừng") \(store.current?.title ?? "không có")"
             if now != last { print(now); fflush(stdout); last = now }
             try await Task.sleep(for: .milliseconds(100))
