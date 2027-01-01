@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- Máy chưa phát gì mà bấm phím Play thì HA Music phát, không còn mở Apple Music. App phát tiếp bài dở; hàng đợi trống thì phát các bài vừa nghe.
+- Thêm **HA Music → Phím Play mở HA Music**: bật lên thì bấm Play mở HA Music rồi phát, kể cả khi app đã thoát. Một tiến trình ngầm khoảng 4 MB chờ việc này. Cần dùng Apple Music mà bị chặn thì mở lại lần nữa trong 15 giây.
+
 ## 0.10.1
 
 - Radio từ bài chưa rõ thể loại (chỉ có nhãn chung chung như "Music" do YouTube gắn) giờ dựng theo nghệ sĩ của bài, không còn trộn ngẫu nhiên cả thư viện. Radio lưu lại cũng mang tên nghệ sĩ.

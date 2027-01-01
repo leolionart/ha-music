@@ -29,7 +29,7 @@ final class MainWindow: NSWindow {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate, NSMenuItemValidation {
     let store = Store()
     private var window: MainWindow?
     private(set) var mini: MainWindow?
@@ -59,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         NSApp.activate()
         observeStatusItem()
         mediaKeys = MediaKeys(store)
+        PlayKey.refreshAfterUpdate()
+        if CommandLine.arguments.contains(PlayKey.playFlag) { store.playFromIdle() }
+        DistributedNotificationCenter.default().addObserver(forName: PlayKey.request, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.store.playFromIdle() }
+        }
         keys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
             let focus = event.type == .keyDown && (event.keyCode == 48 || self?.store.keyboardFocus == true)
             if self?.store.keyboardFocus != focus { self?.store.keyboardFocus = focus }
@@ -257,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         add("HA Music", [
             own("Kiểm tra bản mới…", #selector(checkUpdate)),
             .separator(),
+            own("Phím Play mở HA Music", #selector(togglePlayKey)),
             own("Ổ nhạc trên mạng…", #selector(musicFolders)),
             own("Sửa giao diện (theme.json)…", #selector(editTheme), ","),
             own("Nạp lại giao diện", #selector(reloadTheme), "r"),
@@ -304,6 +310,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     @objc private func checkUpdate() { openWindow(); Task { await store.checkUpdate(quiet: false) } }
+    @objc private func togglePlayKey() {
+        let on = !PlayKey.isOn
+        Task {
+            do {
+                let done = try await PlayKey.set(on)
+                if on { store.show(done ? "Bấm phím Play lúc chưa phát gì sẽ mở HA Music, kể cả khi app đã thoát." : "Cho phép HA Music chạy nền trong Cài đặt hệ thống để dùng phím Play.", seconds: 8) }
+            } catch { store.show(error.localizedDescription) }
+        }
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(togglePlayKey) { item.state = PlayKey.isOn ? .on : .off }
+        return true
+    }
+
     @objc private func editTheme() { store.editTheme() }
     @objc private func reloadTheme() { store.reloadTheme() }
     @objc private func signOut() { store.signOut() }

@@ -12,6 +12,7 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | Mở YouTube, nối ổ nhạc, hộp xoá bài | `Sources/Nhip/Folders.swift` |
 | Tìm và xoá file nhạc, đọc mã video | `Sources/NhipCore/MusicFolder.swift` |
 | Phím media và Control Center | `Sources/Nhip/MediaKeys.swift` |
+| Phím Play khi app đã thoát, chặn Apple Music | `Sources/Nhip/PlayKey.swift` |
 | Phát nhạc trên máy này (giao thức Sendspin) | `Sources/NhipCore/LocalPlayer.swift` |
 | Cập nhật trong app từ GitHub Releases | `Sources/NhipCore/Updater.swift`, `Sources/Nhip/Updates.swift` |
 | Thông số giao diện, đọc `theme.json` | `Sources/Nhip/Theme.swift` |
@@ -86,6 +87,8 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Thoát app từ `Task`** phải qua `quitFromTask()`; gọi thẳng `NSApp.terminate` thì treo, vì `applicationShouldTerminate` trả `.terminateLater`.
 - **Phím media** chỉ tới app khi đã đặt `MPNowPlayingInfoCenter.playbackState`, kể cả khi nhạc ra loa khác. Chế độ thử không khai báo để không cướp phím, trừ `NHIP_MEDIA=1`.
 - **Mất phím media:** macOS đưa phím cho app *bắt đầu* phát gần nhất và không trả lại khi app đó dừng. `MediaKeys.claim` khai báo lại để lấy về, dựa vào thông báo `com.apple.MediaRemote.nowPlayingActivePlayersIsPlayingDidChange` (không kèm trạng thái). Đừng dò bằng CoreAudio: trình duyệt dừng video vẫn giữ loa mở. Xem ai đang giữ phím: `/usr/bin/log show --last 10m --info --predicate 'process == "mediaremoted" AND eventMessage CONTAINS "ActiveNowPlayingClient changed"'`.
+- **Phím Play mở Apple Music** khi không app nào giữ phím; đích này gắn cứng trong macOS. Khai báo "đang dừng" chưa đủ để giữ phím, phải từng khai báo "đang phát", nên `MediaKeys.fillVacancy` khai báo "phát" rồi "dừng" lúc mở app và mỗi khi phím đổi chủ (`activePlayerPathDidChange`), trừ khi app khác đang ra tiếng. App không đọc được ai đang giữ phím: API của MediaRemote trả rỗng.
+- **Phím Play khi app đã thoát** (`PlayKey.swift`): tiến trình ngầm chạy chính file của app với cờ `--play-key`, launchd giữ qua file app tự ghi ở `~/Library/LaunchAgents/studio.naai.nhip.playkey.plist`. Đừng đổi sang `SMAppService.agent`: chứng chỉ tự tạo không có Team ID nên cập nhật app xong là macOS chặn tiến trình (`OS_REASON_CODESIGNING`), đăng ký lại cũng không được. Nó tắt Apple Music ngay khi vừa bật rồi mở app với `--play`. Không được tạo `NSApplication` trong tiến trình này, nếu không macOS tưởng app đang mở. Apple Music do app khác mở có app cha (`lsappinfo … parentasn`) nên được để yên; do phím mở thì không có, nhưng mở từ Dock hay Spotlight có thể cũng không có, vì vậy mở lại trong 15 giây thì cho qua.
 - **Hàng đợi radio** (`is_dynamic`) không trộn hay lặp được. Đang lặp thì server không cho bật tự phát tiếp.
 - **Chất lượng nhạc** (`AudioFormat.swift`): Hi-Res là lossless trên 16-bit hoặc trên 48 kHz. Bài đang phát lấy theo `streamdetails` vì server có thể phát từ nguồn khác bản tốt nhất.
 - **Tên loa lặp "(AirPlay)":** lỗi của server với loa có tên chỉ một ký tự, ví dụ 💻; `Player.cleanName` xử lý khi hiển thị.

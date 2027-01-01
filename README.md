@@ -24,6 +24,7 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 - Quản lý playlist: tạo, đổi tên, xoá, thêm bài hoặc cả album; chọn nhiều bài để bỏ hoặc chép sang playlist khác, kéo để sắp xếp
 - Xoá bài hát và playlist không muốn nghe, quét lại thư viện không quay về; khôi phục được
 - Phím media trên bàn phím, tai nghe và Control Center điều khiển được cả khi đang ở app khác
+- Máy chưa phát gì, bấm Play là HA Music phát thay vì mở Apple Music. Bật **HA Music → Phím Play mở HA Music** để dùng được cả khi app đã thoát
 - Lọc theo thể loại, sắp xếp theo tên, mới thêm, mới nghe, nghe nhiều; app nhớ lựa chọn của từng trang
 - Quét bài mới tải ngay trong app, app cũng tự quét nguồn file khi mở hoặc quay lại; cột ngày thêm và lần nghe gần nhất
 - Trang Radio phát nhanh: các bộ nhạc dựng từ thư viện theo thói quen nghe, thể loại, nghệ sĩ, đổi mới mỗi ngày

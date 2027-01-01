@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import MediaPlayer
 import NhipCore
 import notify
@@ -13,12 +14,13 @@ final class MediaKeys {
     private var ownChange = Date.distantPast
     private var flips = 0
     private var settling: Task<Void, Never>?
+    private var vacancy: Task<Void, Never>?
 
     init(_ store: Store) {
         self.store = store
         let center = MPRemoteCommandCenter.shared()
-        on(center.togglePlayPauseCommand) { $0.playPause() }
-        on(center.playCommand) { if !$0.isPlaying { $0.playPause() } }
+        on(center.togglePlayPauseCommand, startsMusic: true) { $0.playPause() }
+        on(center.playCommand, startsMusic: true) { if !$0.isPlaying { $0.playPause() } }
         on(center.pauseCommand) { if $0.isPlaying { $0.playPause() } }
         on(center.nextTrackCommand) { $0.next() }
         on(center.previousTrackCommand) { $0.previous() }
@@ -32,6 +34,11 @@ final class MediaKeys {
         notify_register_dispatch("com.apple.MediaRemote.nowPlayingActivePlayersIsPlayingDidChange", &token, .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.holderChanged() }
         }
+        // bắn khi phím chuyển sang app khác hoặc không còn ai giữ; cũng không kèm là ai
+        notify_register_dispatch("com.apple.MediaRemote.activePlayerPathDidChange", &token, .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.fillVacancy() }
+        }
+        fillVacancy()
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.claim() }
         }
@@ -40,9 +47,37 @@ final class MediaKeys {
     /// macOS gửi phím cho app *bắt đầu* phát gần nhất và không tự trả lại: một video 5 giây trên trình duyệt là đủ mất phím.
     /// Khai báo lại trạng thái để lượt "bắt đầu phát" mới nhất là của app này.
     private func claim() {
-        guard store.current != nil else { return }
         declare(store.isPlaying ? .paused : .playing)
         declare(store.isPlaying ? .playing : .paused)
+    }
+
+    /// Không app nào giữ phím thì macOS mở Apple Music khi bấm Play, kể cả khi app này đang mở mà chưa phát lần nào.
+    /// Chờ một lát rồi nhận phím, trừ khi app khác đang ra tiếng: phím đang là của nó.
+    private func fillVacancy() {
+        vacancy?.cancel()
+        vacancy = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled, !Self.othersSounding() { claim() }
+        }
+    }
+
+    private static func othersSounding() -> Bool {
+        #if DEBUG
+        if Preview.ignoresOthers { return false }
+        #endif
+        func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+            AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        }
+        func number(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+            var address = address(selector), size = UInt32(MemoryLayout<UInt32>.size), value: UInt32 = 0
+            return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : 0
+        }
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var list = address(kAudioHardwarePropertyProcessObjectList), size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr else { return false }
+        var apps = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &apps) == noErr else { return false }
+        return apps.contains { number($0, kAudioProcessPropertyIsRunningOutput) == 1 && number($0, kAudioProcessPropertyPID) != UInt32(getpid()) }
     }
 
     private func declare(_ state: MPNowPlayingPlaybackState) {
@@ -66,8 +101,18 @@ final class MediaKeys {
         }
     }
 
-    private func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (Store) -> Void) {
-        command.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.run(action) ?? .commandFailed } }
+    private func on(_ command: MPRemoteCommand, startsMusic: Bool = false, _ action: @escaping @MainActor (Store) -> Void) {
+        command.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return .commandFailed }
+                // vừa mở máy, chưa nối xong hoặc hàng đợi trống
+                if startsMusic, self.store.phase != .signedOut, self.store.phase != .ready || self.store.current == nil {
+                    self.store.playFromIdle()
+                    return .success
+                }
+                return self.run(action)
+            }
+        }
     }
 
     private func run(_ action: @MainActor (Store) -> Void) -> MPRemoteCommandHandlerStatus {
@@ -86,7 +131,7 @@ final class MediaKeys {
         let center = MPNowPlayingInfoCenter.default()
         guard let item = store.current else {
             center.nowPlayingInfo = nil
-            declare(.stopped)
+            declare(.paused)
             return
         }
         let progress = store.progress

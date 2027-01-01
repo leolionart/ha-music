@@ -16,6 +16,8 @@ enum Preview {
     /// Trang web app định mở; chế độ thử không mở trình duyệt thật.
     static var opened: URL?
     static var isRequested: Bool { env["NHIP_PREVIEW"] != nil }
+    /// NHIP_TAKE=1: nhận phím dù app khác đang ra tiếng, để thử được lúc máy đang phát nhạc.
+    static var ignoresOthers: Bool { env["NHIP_TAKE"] != nil }
     static var usesLocal: Bool { env["NHIP_LOCAL"] != nil || env["NHIP_MEDIA"] != nil }
 
     static func run(_ store: Store, statusButton: @escaping () -> NSView?, _ open: @escaping () -> NSWindow) {
@@ -457,10 +459,29 @@ enum Preview {
         view?.subviews.forEach { scroll($0, by: y) }
     }
 
+    /// NHIP_MEDIA=trong: vừa mở, chưa phát gì. Phải nhận được phím, và lệnh phát gửi từ tiến trình khác phải ra nhạc. Chỉ dùng loa câm, xong thì gỡ loa.
+    private static func idleMedia(_ store: Store) async throws {
+        guard let player = store.localPlayer, player.available else { print("HỎNG: không có loa câm"); exit(3) }
+        store.select(player)
+        print("hàng đợi:", store.current?.title ?? "trống"); fflush(stdout)
+        var keys: MediaKeys? = MediaKeys(store)
+        for _ in 0..<250 where !store.isPlaying { try await Task.sleep(for: .milliseconds(100)) }
+        print(store.isPlaying ? "đạt: phím Play phát \(store.current?.title ?? "?")" : "HỎNG: không phát"); fflush(stdout)
+        try await Task.sleep(for: .seconds(1))
+        if store.isPlaying { store.playPause(); try await Task.sleep(for: .seconds(1)) }
+        // gỡ loa xong app nhìn sang loa khác đang phát, đừng khai báo thay cho nó
+        withExtendedLifetime(keys) {}
+        keys = nil
+        await store.local.stop()
+        try await Task.sleep(for: .milliseconds(500))
+        try await store.client?.run("players/remove", ["player_id": player.id])
+    }
+
     /// NHIP_MEDIA=1: khai báo với macOS rồi giữ mở 25 giây, để gửi thử lệnh media từ tiến trình khác.
     private static func media(_ store: Store) async throws {
         // không có loa giả thì phát trên máy này, không ra tiếng; loa này tự nối nên phải chờ
         for _ in 0..<40 where store.localPlayer?.available != true { try await Task.sleep(for: .milliseconds(250)) }
+        if env["NHIP_MEDIA"] == "trong" { return try await idleMedia(store) }
         guard let player = store.players.first(where: { $0.available && $0.name == "Phòng khách" }) ?? store.localPlayer else { print("HỎNG: không có loa"); exit(3) }
         store.select(player)
         store.play(Array(try await store.client?.library(.track).prefix(5) ?? []))

@@ -92,6 +92,11 @@ enum Saved {
         get { UserDefaults.standard.bool(forKey: "local.offered") }
         set { UserDefaults.standard.set(newValue, forKey: "local.offered") }
     }
+    /// Bản app đã đăng ký tiến trình ngầm chờ phím Play.
+    static var playKeyVersion: String? {
+        get { UserDefaults.standard.string(forKey: "playkey.version") }
+        set { UserDefaults.standard.set(newValue, forKey: "playkey.version") }
+    }
     /// Lần gần nhất app nhờ server quét bài mới.
     static var scannedAt: Date {
         get { Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "scanned.at")) }

@@ -90,6 +90,7 @@ final class Store {
         id: Saved.localId, name: "\(Host.current().localizedName ?? "Mac") (HA Music)", volume: Saved.localVolume, silent: Self.isTesting
     ) { Saved.localVolume = $0 }
     @ObservationIgnored private var localRunning = false
+    @ObservationIgnored private var idlePlay: Task<Void, Never>?
     var localPlayer: Player? { players.first(where: isLocal) }
     func isLocal(_ player: Player) -> Bool { player.clientId == Saved.localId }
     func label(_ player: Player) -> String { isLocal(player) ? "Máy này" : player.name }
@@ -486,6 +487,34 @@ final class Store {
     }
 
     func playPause() { playerCommand("play_pause") }
+
+    /// Loa đã chọn có thể nối vào sau app vài giây; trong lúc chờ app tạm chọn loa khác, phát ra đó dễ làm ồn chỗ không ai ngờ.
+    private var onPickedPlayer: Bool {
+        guard phase == .ready, let player, player.available else { return false }
+        return Saved.player == nil || wasPicked(player)
+    }
+
+    /// Phím Play bấm lúc app chưa sẵn sàng hoặc chưa có bài nào: chờ nối xong, phát tiếp bài dở, không có thì phát các bài vừa nghe.
+    func playFromIdle() {
+        guard idlePlay == nil else { return }
+        idlePlay = Task {
+            defer { idlePlay = nil }
+            for _ in 0..<60 where !onPickedPlayer { try? await Task.sleep(for: .milliseconds(250)) }
+            // hàng đợi cũ của loa về sau chính nó một chút
+            if current == nil { try? await Task.sleep(for: .seconds(1)) }
+            if phase == .signedOut { return }
+            guard onPickedPlayer, let client else { return show("Chưa nối được loa đã chọn nên chưa phát.") }
+            if isPlaying { return }
+            if current != nil { return playPause() }
+            do {
+                var songs = try await client.library(.track, filter: LibraryFilter(sort: .recent, playedOnly: true)).filter { !isErased($0) }
+                if songs.isEmpty { songs = try await client.library(.track).filter { !isErased($0) }.shuffled() }
+                if songs.isEmpty { show("Thư viện chưa có bài nào để phát.") }
+                play(Array(songs.prefix(Mix.length)))
+            } catch { show(error.localizedDescription) }
+        }
+    }
+
     func next() { playerCommand("next") }
     func previous() { playerCommand("previous") }
 
