@@ -4,8 +4,9 @@ import Testing
 
 private let env = ProcessInfo.processInfo.environment
 
-/// Chạy với server THỬ, không chạy với server thật: test có đổi favorite và phát nhạc.
-/// NHIP_TEST_SERVER, NHIP_TEST_TOKEN, NHIP_TEST_PLAYER (loa giả), cần playlist sửa được có ít nhất 3 bài.
+/// Chạy thẳng với Music Assistant trong LAN, nên test phải trả server về như cũ kể cả khi lỗi giữa chừng:
+/// chỉ phát ra loa câm của `withSpeaker`, đổi dấu thích/xoá trong `keepingMarks`, thứ tạo ra thì xoá qua `cleaning`.
+/// NHIP_TEST_SERVER, NHIP_TEST_TOKEN; cần playlist sửa được có ít nhất 3 bài.
 @Suite(.serialized, .enabled(if: env["NHIP_TEST_SERVER"] != nil))
 @MainActor struct ServerTests {
     private func connect() async throws -> Client {
@@ -21,6 +22,59 @@ private let env = ProcessInfo.processInfo.environment
             if tracks.count >= 3 { return (list, tracks) }
         }
         throw URLError(.fileDoesNotExist)
+    }
+
+    private func cleaning(_ cleanup: () async throws -> Void, _ body: () async throws -> Void) async throws {
+        do { try await body() } catch {
+            try? await cleanup()
+            throw error
+        }
+        try await cleanup()
+    }
+
+    /// Trả dấu thích / đã xoá của các mục về đúng như trước.
+    private func keepingMarks(_ client: Client, _ items: [MediaItem], _ body: () async throws -> Void) async throws {
+        var marks: [(MediaItem, Bool?)] = []
+        for item in items { marks.append((item, try await client.item(uri: item.uri).favorite)) }
+        try await cleaning({
+            for (item, mark) in marks {
+                try await client.run("music/favorites/set_item", ["item": item.uri, "favorite": mark.map { $0 as Any } ?? NSNull()])
+            }
+        }, body)
+    }
+
+    private func removePlaylists(_ client: Client, named name: String) async throws {
+        for list in try await client.library(.playlist) where list.name.hasPrefix(name) && list.isKeptByServer {
+            try await client.removeFromLibrary(list)
+        }
+    }
+
+    /// Một loa câm trên máy này, xong thì gỡ hẳn khỏi server.
+    private func withSpeaker(_ client: Client, _ body: (LocalPlayer, String) async throws -> Void) async throws {
+        let id = "ha-music-test-" + UUID().uuidString.prefix(6)
+        let local = LocalPlayer(id: id, name: "Máy thử", volume: 50, silent: true)
+        func speaker() async throws -> Player? { try await client.list("players/all", of: Player.self).first { $0.clientId == id } }
+        var known: String?
+        try await cleaning({
+            await local.stop()
+            let stopped = ContinuousClock.now
+            var gone = false
+            while !gone, stopped.duration(to: .now) < .seconds(15) {
+                try await Task.sleep(for: .milliseconds(300))
+                gone = try await speaker()?.available != true
+            }
+            #expect(gone)
+            // server có thể đã tự bỏ loa này
+            if let known { try? await client.run("players/remove", ["player_id": known]) }
+            #expect(try await speaker() == nil, "còn sót loa thử trên server")
+        }) {
+            await local.start(address: try #require(ServerAddress(env["NHIP_TEST_SERVER"]!)), token: env["NHIP_TEST_TOKEN"]!)
+            for _ in 0..<40 where known == nil {
+                try await Task.sleep(for: .milliseconds(200))
+                if let found = try await speaker(), found.available { known = found.id }
+            }
+            try await body(local, try #require(known))
+        }
     }
 
     @Test func badTokenIsAuthError() async throws {
@@ -48,18 +102,19 @@ private let env = ProcessInfo.processInfo.environment
         func isFavorite() async throws -> Bool {
             try await client.library(.track, favorite: true).contains { $0.isSame(as: track) }
         }
-        try await client.setFavorite(track, true)
-        #expect(try await isFavorite())
-        try await client.setFavorite(track, false)
-        #expect(try await !isFavorite())
-        try await client.setFavorite(track, true)
+        try await keepingMarks(client, [track]) {
+            try await client.setFavorite(track, true)
+            #expect(try await isFavorite())
+            try await client.setFavorite(track, false)
+            #expect(try await !isFavorite())
+        }
     }
 
     @Test func searchOneService() async throws {
         let client = try await connect()
         defer { client.close() }
         #expect(try await client.searchTracks("track", on: "khong-co") == nil)
-        // chỉ có khi server thử nối YouTube Music
+        // chỉ có khi server nối YouTube Music
         guard let found = try await client.searchTracks("drill") else { return }
         #expect(found.count > 5)
         #expect(found.allSatisfy { $0.kind == .track && $0.aliases.contains { $0.hasPrefix("ytmusic") } })
@@ -79,38 +134,39 @@ private let env = ProcessInfo.processInfo.environment
     @Test func playbackCommands() async throws {
         let client = try await connect()
         defer { client.close() }
-        let queue = try #require(env["NHIP_TEST_PLAYER"])
         let (list, tracks) = try await playlist(client)
-        func state() async throws -> PlayQueue { try await client.get("player_queues/get", ["queue_id": queue], as: PlayQueue.self) }
-        func wait(_ what: String, _ check: (PlayQueue) -> Bool) async throws {
-            for _ in 0..<40 {
-                if check(try await state()) { return }
-                try await Task.sleep(for: .milliseconds(250))
+        try await withSpeaker(client) { _, queue in
+            func state() async throws -> PlayQueue { try await client.get("player_queues/get", ["queue_id": queue], as: PlayQueue.self) }
+            func wait(_ what: String, _ check: (PlayQueue) -> Bool) async throws {
+                for _ in 0..<40 {
+                    if check(try await state()) { return }
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+                Issue.record("quá thời gian chờ: \(what)")
             }
-            Issue.record("quá thời gian chờ: \(what)")
+            var events: Set<String> = []
+            client.onEvent = { events.insert($0.name) }
+            try await client.play([list.uri], on: queue, option: .replace, startItem: tracks[1].uri)
+            try await wait("phát đúng bài đã chọn") { $0.isPlaying && $0.current?.media?.isSame(as: tracks[1]) == true }
+            try await client.run("players/cmd/seek", ["player_id": queue, "position": 40])
+            try await wait("tua") { Progress(queue: $0).elapsed >= 39 }
+            try await client.run("players/cmd/next", ["player_id": queue])
+            try await wait("bài kế") { $0.current?.media?.isSame(as: tracks[2]) == true }
+            try await client.run("players/cmd/play_pause", ["player_id": queue])
+            try await wait("tạm dừng") { !$0.isPlaying }
+            try await client.run("players/cmd/play_pause", ["player_id": queue])
+            try await wait("phát lại") { $0.isPlaying }
+            for mode in ["all", "one", "off"] {
+                try await client.run("player_queues/repeat", ["queue_id": queue, "repeat_mode": mode])
+                try await wait("lặp \(mode)") { $0.repeatMode == mode }
+            }
+            try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": true])
+            try await wait("trộn bài") { $0.shuffle }
+            try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": false])
+            try await client.play([tracks[0].uri], on: queue, option: .next)
+            #expect(try await !client.list("player_queues/items", ["queue_id": queue, "limit": 50, "offset": 0], of: QueueItem.self).isEmpty)
+            #expect(events.contains("queue_updated") && events.contains("player_updated"))
         }
-        var events: Set<String> = []
-        client.onEvent = { events.insert($0.name) }
-        try await client.play([list.uri], on: queue, option: .replace, startItem: tracks[1].uri)
-        try await wait("phát đúng bài đã chọn") { $0.isPlaying && $0.current?.media?.isSame(as: tracks[1]) == true }
-        try await client.run("players/cmd/seek", ["player_id": queue, "position": 40])
-        try await wait("tua") { Progress(queue: $0).elapsed >= 39 }
-        try await client.run("players/cmd/next", ["player_id": queue])
-        try await wait("bài kế") { $0.current?.media?.isSame(as: tracks[2]) == true }
-        try await client.run("players/cmd/play_pause", ["player_id": queue])
-        try await wait("tạm dừng") { !$0.isPlaying }
-        try await client.run("players/cmd/play_pause", ["player_id": queue])
-        try await wait("phát lại") { $0.isPlaying }
-        for mode in ["all", "one", "off"] {
-            try await client.run("player_queues/repeat", ["queue_id": queue, "repeat_mode": mode])
-            try await wait("lặp \(mode)") { $0.repeatMode == mode }
-        }
-        try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": true])
-        try await wait("trộn bài") { $0.shuffle }
-        try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": false])
-        try await client.play([tracks[0].uri], on: queue, option: .next)
-        #expect(try await !client.list("player_queues/items", ["queue_id": queue, "limit": 50, "offset": 0], of: QueueItem.self).isEmpty)
-        #expect(events.contains("queue_updated") && events.contains("player_updated"))
     }
 
     @Test func playlistLifecycle() async throws {
@@ -119,100 +175,105 @@ private let env = ProcessInfo.processInfo.environment
         let source = Array(try await client.library(.track).prefix(4))
         try #require(source.count == 4)
         let name = "Thử \(UUID().uuidString.prefix(6))"
-        let list = try await client.createPlaylist(name)
-        #expect(list.origin == .mine && list.provider == "library")
-        func songs() async throws -> [MediaItem] { try await client.tracks(in: list) }
-        func same(_ a: [MediaItem], _ b: [MediaItem]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { $0.isSame(as: $1) } }
-        // lệnh chạy nền trên server, xong hàm là phải thấy ngay kết quả
-        try await client.add(source.map(\.uri), toPlaylist: list)
-        var now = try await songs()
-        #expect(same(now, source) && now.compactMap(\.position) == [1, 2, 3, 4])
-        try await client.add([source[0].uri], toPlaylist: list)
-        #expect(try await songs().count == 4, "bài đã có không bị thêm lần hai")
-        try await client.move(now[0], to: 3, inPlaylist: list)
-        now = try await songs()
-        #expect(same(now, [source[1], source[2], source[0], source[3]]))
-        try await client.remove([now[1], now[3]], fromPlaylist: list)
-        #expect(same(try await songs(), [source[1], source[0]]))
-        // danh sách cũ trên màn hình không được làm mất nhầm bài
-        await #expect(throws: (any Error).self) { try await client.remove([now[2]], fromPlaylist: list) }
-        #expect(try await songs().count == 2)
-        try await client.rename(list, to: name + " mới")
-        let renamed = try #require(try await client.library(.playlist).first { $0.uri == list.uri })
-        #expect(renamed.name == name + " mới" && renamed.origin == .mine)
-        #expect(try await songs().count == 2)
-        try await client.removeFromLibrary(list)
-        #expect(try await !client.library(.playlist).contains { $0.uri == list.uri })
+        try await cleaning({ try await removePlaylists(client, named: name) }) {
+            let list = try await client.createPlaylist(name)
+            #expect(list.origin == .mine && list.provider == "library")
+            func songs() async throws -> [MediaItem] { try await client.tracks(in: list) }
+            func same(_ a: [MediaItem], _ b: [MediaItem]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { $0.isSame(as: $1) } }
+            // lệnh chạy nền trên server, xong hàm là phải thấy ngay kết quả
+            try await client.add(source.map(\.uri), toPlaylist: list)
+            var now = try await songs()
+            #expect(same(now, source) && now.compactMap(\.position) == [1, 2, 3, 4])
+            try await client.add([source[0].uri], toPlaylist: list)
+            #expect(try await songs().count == 4, "bài đã có không bị thêm lần hai")
+            try await client.move(now[0], to: 3, inPlaylist: list)
+            now = try await songs()
+            #expect(same(now, [source[1], source[2], source[0], source[3]]))
+            try await client.remove([now[1], now[3]], fromPlaylist: list)
+            #expect(same(try await songs(), [source[1], source[0]]))
+            // danh sách cũ trên màn hình không được làm mất nhầm bài
+            await #expect(throws: (any Error).self) { try await client.remove([now[2]], fromPlaylist: list) }
+            #expect(try await songs().count == 2)
+            try await client.rename(list, to: name + " mới")
+            let renamed = try #require(try await client.library(.playlist).first { $0.uri == list.uri })
+            #expect(renamed.name == name + " mới" && renamed.origin == .mine)
+            #expect(try await songs().count == 2)
+            try await client.removeFromLibrary(list)
+            #expect(try await !client.library(.playlist).contains { $0.uri == list.uri })
+        }
     }
 
     @Test func shuffleStillStartsWithChosenSong() async throws {
-        let queue = try #require(env["NHIP_TEST_PLAYER"])
         let client = try await connect()
         defer { client.close() }
         let songs = try await client.library(.track).map(\.uri)
-        try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": true])
-        // nhiều lần vì xáo ngẫu nhiên đôi khi vẫn trúng
-        for index in 0..<4 {
-            try await client.play(Array(songs[index...]), on: queue, option: .replace, startItem: songs[index])
-            let state = try await client.get("player_queues/get", ["queue_id": queue], as: PlayQueue.self)
-            #expect(state.shuffle && state.current?.media?.uri == songs[index])
+        try await withSpeaker(client) { _, queue in
+            try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": true])
+            // nhiều lần vì xáo ngẫu nhiên đôi khi vẫn trúng
+            for index in 0..<4 {
+                try await client.play(Array(songs[index...]), on: queue, option: .replace, startItem: songs[index])
+                let state = try await client.get("player_queues/get", ["queue_id": queue], as: PlayQueue.self)
+                #expect(state.shuffle && state.current?.media?.uri == songs[index])
+            }
+            try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": false])
+            try await client.run("player_queues/stop", ["queue_id": queue])
         }
-        try await client.run("player_queues/shuffle", ["queue_id": queue, "shuffle_enabled": false])
-        try await client.run("player_queues/stop", ["queue_id": queue])
+    }
+
+    /// Bộ nhạc ở trang Radio phát đúng bài đầu, và server nhận đủ danh sách.
+    @Test func mixPlays() async throws {
+        let client = try await connect()
+        defer { client.close() }
+        let songs = try await client.library(.track)
+        let mix = try #require(Mix.build(songs: songs, most: [], genres: [], day: 1, isLiked: { $0.favorite == true }, lastPlayed: \.playedAt).first { $0.id == "any" })
+        try await withSpeaker(client) { _, queue in
+            try await client.play(mix.tracks.map(\.uri), on: queue, option: .replace)
+            try await Task.sleep(for: .seconds(2))
+            let state = try await client.get("player_queues/get", ["queue_id": queue], as: PlayQueue.self)
+            #expect(state.isPlaying && state.current?.media?.isSame(as: mix.tracks[0]) == true)
+            let items = try await client.list("player_queues/items", ["queue_id": queue, "limit": 100, "offset": 0], of: QueueItem.self)
+            #expect(items.count >= mix.tracks.count)
+            try await client.run("player_queues/stop", ["queue_id": queue])
+        }
     }
 
     @Test func thisMacPlaysAsSpeaker() async throws {
         let client = try await connect()
         defer { client.close() }
-        let id = "ha-music-test-" + UUID().uuidString.prefix(6)
-        let local = LocalPlayer(id: id, name: "Máy thử", volume: 50, silent: true)
-        await local.start(address: try #require(ServerAddress(env["NHIP_TEST_SERVER"]!)), token: env["NHIP_TEST_TOKEN"]!)
-        var found: Player?
-        for _ in 0..<40 where found == nil {
-            try await Task.sleep(for: .milliseconds(200))
-            found = try await client.list("players/all", of: Player.self).first { $0.clientId == id && $0.available }
-        }
-        let player = try #require(found)
-        let songs = try await client.library(.track)
-        let own = songs.filter { !$0.aliases.contains { $0.hasPrefix("test") } }
-        let song = try #require(own.first { $0.bestFormat?.quality == nil })
-        try await client.play([song.uri], on: player.id, option: .replace)
-        try await Task.sleep(for: .seconds(4))
-        var state = await local.current()
-        #expect(state.connected && state.framesPlayed > 48000 && state.peak > 0.01)
-        #expect(abs(try #require(state.drift)) < 10)
-        // tua: vẫn phải có tiếng và đúng giờ
-        try await client.run("players/cmd/seek", ["player_id": player.id, "position": 40])
-        try await client.run("players/cmd/volume_set", ["player_id": player.id, "volume_level": 33])
-        try await Task.sleep(for: .seconds(3))
-        let sought = await local.current()
-        #expect(sought.framesPlayed > state.framesPlayed + 48000 && sought.volume == 33)
-        #expect(abs(try #require(sought.drift)) < 10)
-        // bài Hi-Res phải tới máy đúng tần số gốc
-        if let hires = own.first(where: { $0.bestFormat?.sampleRate == 96000 }) {
-            try await client.play([hires.uri], on: player.id, option: .replace)
+        try await withSpeaker(client) { local, player in
+            let songs = try await client.library(.track)
+            let own = songs.filter { !$0.aliases.contains { $0.hasPrefix("test") } }
+            let song = try #require(own.first { $0.bestFormat?.quality == nil })
+            try await client.play([song.uri], on: player, option: .replace)
+            try await Task.sleep(for: .seconds(4))
+            var state = await local.current()
+            #expect(state.connected && state.framesPlayed > 48000 && state.peak > 0.01)
+            #expect(abs(try #require(state.drift)) < 10)
+            // tua: vẫn phải có tiếng và đúng giờ
+            try await client.run("players/cmd/seek", ["player_id": player, "position": 40])
+            try await client.run("players/cmd/volume_set", ["player_id": player, "volume_level": 33])
             try await Task.sleep(for: .seconds(3))
-            let high = await local.current()
-            #expect(high.rate == 96000 && high.bits == 24 && high.framesPlayed > sought.framesPlayed + 96000)
+            let sought = await local.current()
+            #expect(sought.framesPlayed > state.framesPlayed + 48000 && sought.volume == 33)
+            #expect(abs(try #require(sought.drift)) < 10)
+            // bài Hi-Res phải tới máy đúng tần số gốc
+            if let hires = own.first(where: { $0.bestFormat?.sampleRate == 96000 }) {
+                try await client.play([hires.uri], on: player, option: .replace)
+                try await Task.sleep(for: .seconds(3))
+                let high = await local.current()
+                #expect(high.rate == 96000 && high.bits == 24 && high.framesPlayed > sought.framesPlayed + 96000)
+            }
+            try await client.run("players/cmd/pause", ["player_id": player])
+            try await Task.sleep(for: .seconds(1))
+            state = await local.current()
+            try await Task.sleep(for: .seconds(1))
+            #expect(await local.current().framesPlayed == state.framesPlayed)
+            #expect(await local.current().drift == nil)
         }
-        try await client.run("players/cmd/pause", ["player_id": player.id])
-        try await Task.sleep(for: .seconds(1))
-        state = await local.current()
-        try await Task.sleep(for: .seconds(1))
-        #expect(await local.current().framesPlayed == state.framesPlayed)
-        #expect(await local.current().drift == nil)
-        await local.stop()
-        let stopped = ContinuousClock.now
-        var gone = false
-        while !gone, stopped.duration(to: .now) < .seconds(15) {
-            try await Task.sleep(for: .milliseconds(300))
-            gone = try await client.list("players/all", of: Player.self).first { $0.clientId == id }?.available != true
-        }
-        #expect(gone)
     }
 
     @Test func similarAndRadio() async throws {
-        // cần provider `test`, nguồn duy nhất trên server thử có gợi ý bài tương tự
+        // cần provider `test`, không có trên server trong LAN nên bình thường bỏ qua
         guard let queue = env["NHIP_TEST_RADIO_PLAYER"] else { return }
         let client = try await connect()
         defer { client.close() }
@@ -294,30 +355,35 @@ private let env = ProcessInfo.processInfo.environment
         defer { client.close() }
         let all = try await client.library(.track)
         let song = try #require(all.first { $0.favorite == nil && !$0.aliases.contains { $0.hasPrefix("test") } })
-        let list = try await client.createPlaylist("Xoá thử \(UUID().uuidString.prefix(4))")
-        #expect(list.isKeptByServer)
-        try await client.add([song.uri] + all.filter { !$0.isSame(as: song) }.prefix(2).map(\.uri), toPlaylist: list)
-        let fromFile = try await client.library(.playlist).first { $0.origin == .mine && !$0.isKeptByServer }
+        let fromFile = try await client.library(.playlist).first { $0.origin == .mine && !$0.isKeptByServer && $0.favorite == nil }
+        let name = "Xoá thử \(UUID().uuidString.prefix(6))"
+        try await cleaning({ try await removePlaylists(client, named: name) }) {
+            try await keepingMarks(client, [song] + (fromFile.map { [$0] } ?? [])) {
+                let list = try await client.createPlaylist(name)
+                #expect(list.isKeptByServer)
+                try await client.add([song.uri] + all.filter { !$0.isSame(as: song) }.prefix(2).map(\.uri), toPlaylist: list)
 
-        try await client.erase(song)
-        if let fromFile { try await client.erase(fromFile) }
-        #expect(try await client.drop(song, fromPlaylist: list))
-        #expect(try await !client.drop(song, fromPlaylist: list))
-        #expect(try await client.tracks(in: list).count == 2)
-        try await client.erase(list)
+                try await client.erase(song)
+                if let fromFile { try await client.erase(fromFile) }
+                #expect(try await client.drop(song, fromPlaylist: list))
+                #expect(try await !client.drop(song, fromPlaylist: list))
+                #expect(try await client.tracks(in: list).count == 2)
+                try await client.erase(list)
 
-        try await client.run("music/sync")
-        try await Task.sleep(for: .seconds(10))
-        #expect(try await client.library(.track, favorite: false).contains { $0.isSame(as: song) && $0.favorite == false })
-        #expect(try await client.item(uri: song.uri).favorite == false)
-        let playlists = try await client.library(.playlist)
-        #expect(!playlists.contains { $0.uri == list.uri || $0.name == list.name })
-        if let fromFile { #expect(playlists.first { $0.isSame(as: fromFile) }?.favorite == false) }
+                try await client.run("music/sync")
+                try await Task.sleep(for: .seconds(10))
+                #expect(try await client.library(.track, favorite: false).contains { $0.isSame(as: song) && $0.favorite == false })
+                #expect(try await client.item(uri: song.uri).favorite == false)
+                let playlists = try await client.library(.playlist)
+                #expect(!playlists.contains { $0.uri == list.uri || $0.name == list.name })
+                if let fromFile { #expect(playlists.first { $0.isSame(as: fromFile) }?.favorite == false) }
 
-        try await client.restore(song)
-        if let fromFile { try await client.restore(fromFile) }
-        #expect(try await client.item(uri: song.uri).favorite == nil)
-        #expect(try await client.library(.playlist, favorite: false).isEmpty)
+                try await client.restore(song)
+                if let fromFile { try await client.restore(fromFile) }
+                #expect(try await client.item(uri: song.uri).favorite == nil)
+                if let fromFile { #expect(try await client.item(uri: fromFile.uri).favorite == nil) }
+            }
+        }
     }
 
     @Test func librarySorting() async throws {

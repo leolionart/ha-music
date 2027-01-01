@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- Mục Radio thành trang phát nhanh, bấm vào bìa là phát: nghe gần đây, nghe nhiều nhất, bài yêu thích, lâu chưa nghe lại, chưa nghe bao giờ, mới thêm, trộn cả thư viện, và các bộ theo thể loại, theo nghệ sĩ. Các bộ trộn đổi mới mỗi ngày.
+- App nhớ 12 radio bạn tạo gần nhất, nằm đầu trang Radio cùng các radio đã lưu.
+- Bấm chuột phải vào một bộ để xem các bài, thêm vào hàng đợi hoặc vào playlist.
+- Bỏ đài phát thanh trên mạng của Music Assistant khỏi mục Radio, Yêu thích và kết quả tìm kiếm.
+
 ## 0.9.2
 
 - Sửa phím media không dừng hay chuyển bài được sau khi trình duyệt hoặc app khác phát tiếng. App đó vừa dừng là HA Music lấy lại phím nếu nhạc đang phát; đang tạm dừng thì bấm vào cửa sổ app hoặc mini player.

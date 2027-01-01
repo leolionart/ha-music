@@ -148,6 +148,7 @@ extension Store {
         perform { [weak self] in
             guard let source = try await $0.radioSeed(for: seed) else { self?.show(Self.noStyle, seconds: 6); return }
             try await $0.play([Client.radioURI(source)], on: id, option: keepsSong ? .replaceNext : .replace)
+            self?.shelf.remember(seed)
             self?.show("Radio theo \(seed.name) đã sẵn sàng.")
         }
     }
@@ -335,7 +336,7 @@ extension Store {
             .action("Phát kế tiếp", "text.line.first.and.arrowtriangle.forward") { self.play([item], option: .next) },
             .action("Thêm vào hàng đợi", "text.badge.plus") { self.play([item], option: .add) },
         ]
-        if item.kind != .radio, !item.isDynamic {
+        if !item.isDynamic {
             let noun = [MediaKind.album: "album", .artist: "nghệ sĩ", .playlist: "playlist"][item.kind ?? .track] ?? "bài"
             list += [.divider, .action("Radio theo \(noun) này", "dot.radiowaves.left.and.right") { self.startRadio(item) }]
             list.append(.action("Lưu radio theo \(noun) này", "plus.circle") { self.saveRadio(item) })

@@ -18,7 +18,7 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 
 - Phát ngay trên Mac, hoặc điều khiển bất kỳ loa nào của Music Assistant
 - Mini player nổi trên mọi cửa sổ: bấm nút ở góc trên bên phải. Bình thường chỉ hiện bìa và tên bài, rê chuột vào mới hiện nút
-- Thích / bỏ thích bài hát, album, nghệ sĩ, playlist, radio ở mọi nơi
+- Thích / bỏ thích bài hát, album, nghệ sĩ, playlist ở mọi nơi
 - Thư viện, tìm kiếm, mở nghệ sĩ và album của bài
 - Bài không có trong thư viện thì tự tìm tiếp trên YouTube Music (cần nối trong Music Assistant, tài khoản Premium), hoặc mở kết quả trên youtube.com
 - Quản lý playlist: tạo, đổi tên, xoá, thêm bài hoặc cả album; chọn nhiều bài để bỏ hoặc chép sang playlist khác, kéo để sắp xếp
@@ -26,7 +26,8 @@ Player macOS siêu nhẹ cho [Music Assistant](https://www.music-assistant.io). 
 - Phím media trên bàn phím, tai nghe và Control Center điều khiển được cả khi đang ở app khác
 - Lọc theo thể loại, sắp xếp theo tên, mới thêm, mới nghe, nghe nhiều; app nhớ lựa chọn của từng trang
 - Quét bài mới tải ngay trong app, app cũng tự quét nguồn file khi mở hoặc quay lại; cột ngày thêm và lần nghe gần nhất
-- Radio theo bài, album, nghệ sĩ, playlist hay thể loại, lưu lại được trong mục Radio; danh sách bài cùng style với bài đang phát; hết hàng đợi thì tự phát tiếp
+- Trang Radio phát nhanh: các bộ nhạc dựng từ thư viện theo thói quen nghe, thể loại, nghệ sĩ, đổi mới mỗi ngày
+- Radio theo bài, album, nghệ sĩ, playlist hay thể loại; app nhớ các radio vừa tạo, lưu lại được trong mục Radio; danh sách bài cùng style với bài đang phát; hết hàng đợi thì tự phát tiếp
 - Playlist có ảnh minh hoạ, chia nhóm: của tôi, đã lưu từ dịch vụ, mặc định (có ổ khoá, không xoá được)
 - Icon chất lượng: vòng sóng viền là Lossless, vàng đặc là Hi-Res, rê chuột để xem định dạng
 - Hàng đợi (cả trong màn Đang phát), lưu thành playlist, chuyển nhạc sang loa khác, tua, trộn bài, lặp lại, âm lượng, chọn loa
@@ -57,7 +58,7 @@ Gợi ý lấy từ hai nơi: thể loại gắn trên bài trong thư viện, r
 - **Xoá bài, playlist:** bấm chuột phải rồi chọn **Xoá…**. Playlist tạo trong Music Assistant bị xoá hẳn. Bài hát và playlist từ file hay dịch vụ nhạc thì app không xoá được bản gốc, nên đánh dấu "không thích" trên server (với YouTube Music, dấu này được gửi lên cả tài khoản của bạn) và ẩn đi; lấy lại trong menu lọc, mục **Đã xoá**. App khác vẫn thấy chúng, và playlist mặc định như 500 Random tracks vẫn có thể phát trúng.
 - **Xoá cả file trên ổ mạng:** vào menu **HA Music → Ổ nhạc trên mạng…**, chọn đúng thư mục mà Music Assistant đang đọc (ví dụ thư mục chia sẻ của NAS đã mở trong Finder). App so với thư viện, không khớp thì không nhận. Từ đó hộp xoá bài hiện đường dẫn file và nút **Xoá cả file**: xoá hẳn file nhạc cùng ảnh bìa, lời, file nfo cùng tên, app không khôi phục được.
 - **Mở trên YouTube:** bấm chuột phải vào bài, hoặc `⇧⌘Y` cho bài đang phát. Bài tải bằng yt-dlp có lưu link trong thẻ comment thì mở đúng video. Nếu có công cụ tự tải nhạc đã thích, hãy bỏ thích ở đây trước khi xoá, kẻo bài bị tải lại.
-- **Lưu radio:** bấm chuột phải, chọn **Lưu radio**, hoặc bấm **Radio mới** trong mục Radio để chọn thể loại. Đài radio trên mạng lưu vào thư viện cũng nằm ở đây.
+- **Lưu radio:** bấm chuột phải, chọn **Lưu radio**, hoặc bấm **Lưu radio theo thể loại** trong mục Radio. Radio đã lưu dùng được trên mọi thiết bị; radio chỉ bấm phát thì app này nhớ 12 lần gần nhất.
 
 - **Radio:** bấm chuột phải vào bài, hoặc `⇧⌘R` cho bài đang phát. Bài đang nghe không bị ngắt, server tự nối bài mới mãi.
 - **Cùng style:** thẻ cạnh Hàng đợi, đổi theo bài đang phát.

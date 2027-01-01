@@ -1,7 +1,7 @@
 import Foundation
 
 public enum MediaKind: String, CaseIterable, Sendable {
-    case track, album, artist, playlist, radio
+    case track, album, artist, playlist
 
     /// Tên nhóm lệnh trên server, ví dụ `music/tracks/library_items`.
     public var path: String { rawValue + "s" }
@@ -179,9 +179,9 @@ public struct MediaItem: Decodable, Hashable, Sendable {
 }
 
 public struct SearchResults: Decodable, Sendable {
-    public let tracks, albums, artists, playlists, radio: [MediaItem]
+    public let tracks, albums, artists, playlists: [MediaItem]
 
-    enum CodingKeys: String, CodingKey { case tracks, albums, artists, playlists, radio }
+    enum CodingKeys: String, CodingKey { case tracks, albums, artists, playlists }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -189,11 +189,11 @@ public struct SearchResults: Decodable, Sendable {
             (try? c.decode([Lossy<MediaItem>].self, forKey: key))?.compactMap(\.value) ?? []
         }
         tracks = list(.tracks); albums = list(.albums); artists = list(.artists)
-        playlists = list(.playlists); radio = list(.radio)
+        playlists = list(.playlists)
     }
 
     public var isEmpty: Bool {
-        tracks.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty && radio.isEmpty
+        tracks.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty
     }
 }
 

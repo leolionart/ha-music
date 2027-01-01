@@ -69,7 +69,7 @@ struct FilterButton: View {
             list += [.divider, .submenu("Thể loại", "tag", [.action("Tất cả", checked: filter.genre == nil) { filter.genre = nil }]
                 + store.genres.map { genre in .action(genre.name, checked: filter.genre == genre.itemId) { filter.genre = genre.itemId } })]
         }
-        if kind != .radio { list += [.action("Chỉ mục đã nghe", "headphones", checked: filter.playedOnly) { filter.playedOnly.toggle() }] }
+        list.append(.action("Chỉ mục đã nghe", "headphones", checked: filter.playedOnly) { filter.playedOnly.toggle() })
         if let erased { list += [.divider, .action("Đã xoá", "trash", checked: erased.wrappedValue) { erased.wrappedValue.toggle() }] }
         if filter != LibraryFilter() { list += [.divider, .action("Về mặc định", "arrow.counterclockwise") { filter = LibraryFilter() }] }
         return list

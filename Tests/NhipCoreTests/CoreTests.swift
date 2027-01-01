@@ -319,3 +319,43 @@ func installsPublishedRelease() async throws {
     let left = Set(try files.contentsOfDirectory(atPath: root.appending(path: "a").path(percentEncoded: false)).map(\.precomposedStringWithCanonicalMapping))
     #expect(left == ["Bài.txt", "Bài 2.jpg", "Bài.remix.jpg", "cover.jpg", "đôi.mp3", "đôi.jpg"])
 }
+
+private func song(_ id: Int, artist: String = "A", added: String = "2026-01-01T00:00:00Z") throws -> MediaItem {
+    try JSONDecoder().decode(MediaItem.self, from: Data(#"""
+    {"item_id":"\#(id)","provider":"library","name":"Bài \#(id)","media_type":"track","uri":"library://track/\#(id)","date_added":"\#(added)",
+     "artists":[{"item_id":"1","provider":"library","name":"\#(artist)"}]}
+    """#.utf8))
+}
+
+@Test func mixesComeFromTheLibrary() throws {
+    let songs = try (0..<100).map { try song($0, artist: $0 < 8 ? "Nhiều bài" : $0 < 40 ? "Unknown Artist" : "Lẻ \($0)", added: $0 == 99 ? "2026-12-31T00:00:00Z" : "2026-01-01T00:00:00Z") }
+    let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    // 60 bài đầu đã nghe, số càng lớn càng lâu
+    func played(_ item: MediaItem) -> Date? { Int(item.itemId)! < 60 ? now.addingTimeInterval(-Double(item.itemId)! * 3600) : nil }
+    func build(_ day: Int) -> [Mix] {
+        Mix.build(songs: songs, most: Array(songs[0..<3]), genres: [("Music", Array(songs[0..<30])), ("Pop", Array(songs[0..<12])), ("Nhạc trẻ", Array(songs[0..<12])),
+                                                                  ("Rộng quá", Array(songs[0..<80])), ("Ít quá", Array(songs[0..<4]))], day: day,
+                  isLiked: { Int($0.itemId)! % 10 == 0 }, lastPlayed: played)
+    }
+    let mixes = build(1)
+    func ids(_ id: String, _ list: [Mix]) -> [String] { list.first { $0.id == id }?.tracks.map(\.itemId) ?? [] }
+    #expect(ids("recent", mixes) == (0..<50).map(String.init))
+    #expect(ids("again", mixes) == (50..<60).reversed().map(String.init))
+    #expect(ids("new", mixes).count == 40 && ids("new", mixes).allSatisfy { Int($0)! >= 60 })
+    #expect(ids("added", mixes).first == "99")
+    #expect(Set(ids("liked", mixes)) == Set(stride(from: 0, to: 100, by: 10).map(String.init)))
+    #expect(!mixes.contains { $0.id == "most" }, "ít bài quá thì không thành bộ")
+    #expect(mixes.filter { $0.group == .genre }.count == 1, "bỏ chuyên mục YouTube, nhãn quá rộng, quá ít bài, hai nhãn cùng bài")
+    #expect(mixes.filter { $0.group == .artist }.map(\.title) == ["Nhiều bài"])
+    #expect(Set(mixes.map(\.id)).count == mixes.count && mixes.allSatisfy { $0.tracks.count <= Mix.length })
+    #expect(ids("any", mixes) == ids("any", build(1)), "trong ngày giữ nguyên")
+    #expect(ids("any", mixes) != ids("any", build(2)), "hôm sau đổi bộ mới")
+}
+
+@Test func mixDayFollowsLocalMidnight() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+    let midnight = calendar.date(from: DateComponents(year: 2027, month: 1, day: 2))!
+    #expect(Mix.dayNumber(midnight, calendar) == Mix.dayNumber(midnight.addingTimeInterval(-1), calendar) + 1)
+    #expect(Mix.dayNumber(midnight, calendar) == Mix.dayNumber(midnight.addingTimeInterval(86399), calendar))
+}

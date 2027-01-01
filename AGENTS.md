@@ -8,6 +8,7 @@ App macOS native (Swift, SwiftUI + AppKit, macOS 26+) điều khiển Music Assi
 | Trạng thái app và mọi thao tác | `Sources/Nhip/Store.swift` |
 | Playlist, radio, gợi ý, hộp thoại và menu chuột phải | `Sources/Nhip/Playlists.swift` |
 | Menu lọc, gắn thể loại, radio theo thể loại | `Sources/Nhip/Genres.swift` |
+| Trang Radio: các bộ phát nhanh, radio vừa tạo | `Sources/NhipCore/Mixes.swift` (chọn bài), `Sources/Nhip/Radio.swift` |
 | Mở YouTube, nối ổ nhạc, hộp xoá bài | `Sources/Nhip/Folders.swift` |
 | Tìm và xoá file nhạc, đọc mã video | `Sources/NhipCore/MusicFolder.swift` |
 | Phím media và Control Center | `Sources/Nhip/MediaKeys.swift` |
@@ -79,6 +80,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 - **Link YouTube gốc** nằm ở `metadata.description` (server chép từ thẻ comment), chỉ có trong bản đầy đủ. Chỉ nhận khi cả mô tả là một link, vì mô tả dài hay chứa link của bài khác.
 - **Quét bài mới** (`Client.scan`): server tự quét file mỗi 12 giờ, dịch vụ trực tuyến mỗi 24 giờ. Lúc quét server không bắn `media_item_added`, chỉ bắn một `music_sync_completed` khi xong hết. Ngày thêm và lần nghe gần nhất chỉ có khi gọi `library_items` với `summary = false`; bài trong playlist không có hai ngày này.
 - **Radio** là phát `radio_playlist://playlist/<uri gốc>`; `replace_next` giữ nguyên bài đang nghe. Bài mà nguồn không có gợi ý thì server chèn bài ngẫu nhiên, nên luôn lấy gốc qua `Client.radioSeed`: bài đó, hoặc thể loại hẹp nhất của nó.
+- **Trang Radio** không phải đài phát thanh: app cố ý bỏ loại `radio` của server (`MediaKind` không có nó). Các bộ do `Mix.build` dựng từ thư viện, xáo theo ngày. Thẻ thể loại của bài tải bằng yt-dlp thường là chuyên mục YouTube ("Music", "People & Blogs"), nên phải lọc bằng `Mix.notGenres`.
 - **Radio đã lưu** là playlist có nguồn `radio_playlist` (`isSavedRadio`), server đặt tên thêm " Endless Mix". App chỉ hiện nó ở mục Radio.
 - **Thể loại** gắn bằng `music/genres/add_media_mapping` (nhãn tay, quét lại không mất), cần mã thư viện của bài. Gỡ phải dùng `exclude_genre_from_media_item`, nếu không nhãn của nguồn nhạc sẽ quay lại.
 - **Thoát app từ `Task`** phải qua `quitFromTask()`; gọi thẳng `NSApp.terminate` thì treo, vì `applicationShouldTerminate` trả `.terminateLater`.
@@ -97,7 +99,7 @@ Thử với server và chụp giao diện: xem `docs/testing.md`.
 ## Không được làm
 
 - Repo công khai: không đưa tên miền, IP nhà, tên thật của loa hay playlist vào mã, test, tài liệu, ảnh. Ảnh README chụp bằng `NHIP_README=1` với nhạc giả, xoá metadata trước khi commit.
-- Không chạy `ServerTests` hay chế độ thử với server thật: có đổi favorite và phát nhạc ra loa.
-- Server thử mới dựng sẽ tự dò ra loa thật trong mạng. Tắt chromecast, dlna, airplay trước khi phát.
+- Không dựng Music Assistant trên máy Mac để thử; dùng server trong LAN (`docs/testing.md`).
+- Thử với server trong LAN thì không phát ra loa thật (chỉ dùng loa câm `LocalPlayer(silent: true)`), không xoá file nhạc thật, và phải trả lại mọi thứ đã đổi. Chế độ thử nào của `Preview.swift` chưa làm được vậy (ví dụ `NHIP_FOLDER`, `NHIP_ERASE`) thì không chạy với server đó.
 - Cửa sổ thử không được nhận bàn phím (`MainWindow.isPreview`).
 - Không ghi token ra log, file hay repo. Token của app nằm trong Keychain, service `studio.naai.nhip`.

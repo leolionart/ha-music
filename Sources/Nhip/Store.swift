@@ -8,6 +8,8 @@ enum Route: Hashable {
     case library(MediaKind)
     case collection(MediaItem)
     case similar(MediaItem)
+    case radio
+    case mix(Mix)
     case search
 }
 
@@ -46,6 +48,7 @@ final class Store {
 
     /// Thư mục đã nối của từng nguồn nhạc, theo mã nguồn.
     var folders = Saved.folders
+    let shelf = MixShelf()
 
     var route = Route.favorites(.track)
     private(set) var history: [Route] = []
@@ -96,6 +99,15 @@ final class Store {
         Preview.isRequested
         #else
         false
+        #endif
+    }
+
+    /// Chế độ thử chỉ làm loa khi cần, để không bỏ lại một loa chết trên server.
+    private static var usesLocal: Bool {
+        #if DEBUG
+        !Preview.isRequested || Preview.usesLocal
+        #else
+        true
         #endif
     }
 
@@ -224,6 +236,7 @@ final class Store {
         if let address { Credentials.remove(for: address.base.absoluteString) }
         players = []; queues = [:]; queueItems = []; playlists = []; genres = []; likes = [:]; erased = [:]; history = []
         palette = nil; showNowPlaying = false; showQueue = false; dialog = nil
+        shelf.clear()
         ArtworkLoader.shared.clear()
         phase = .signedOut
     }
@@ -290,7 +303,7 @@ final class Store {
         syncProgress()
         phase = .ready
         if showQueue { reloadQueue() }
-        if !localRunning, let address {
+        if !localRunning, Self.usesLocal, let address {
             localRunning = true
             let token = token
             Task { await local.start(address: address, token: token) }

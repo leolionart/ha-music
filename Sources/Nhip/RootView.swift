@@ -139,6 +139,7 @@ struct Header: View {
         // trang đã có tên lớn bên dưới
         case .collection(let item): item.kindLabel
         case .similar: "Cùng style"
+        case .radio, .mix: "Radio"
         case .search: "Tìm kiếm"
         }
     }
@@ -200,6 +201,7 @@ struct Sidebar: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     line("Yêu thích", "heart", .favorites(.track))
+                    line("Radio", MediaItem.radioSymbol, .radio)
                     ForEach(MediaKind.allCases, id: \.self) { line($0.label, $0.symbol, .library($0)) }
                     group("Playlist yêu thích", store.playlists.filter { store.isLiked($0) && !$0.isSavedRadio }, $showLiked)
                     group("Playlist của tôi", others(.mine), $showMine, creates: true)
@@ -309,7 +311,6 @@ extension MediaKind {
         case .album: "Album"
         case .artist: "Nghệ sĩ"
         case .playlist: "Playlist"
-        case .radio: "Radio"
         }
     }
     var symbol: String {
@@ -318,13 +319,13 @@ extension MediaKind {
         case .album: "square.stack"
         case .artist: "music.microphone"
         case .playlist: "music.note.list"
-        case .radio: "dot.radiowaves.left.and.right"
         }
     }
 }
 
 extension MediaItem {
     /// Radio đã lưu là playlist trên server, nhưng với người dùng thì vẫn là radio.
-    var kindLabel: String { isSavedRadio ? MediaKind.radio.label : kind?.label ?? "" }
-    var symbol: String { isSavedRadio ? MediaKind.radio.symbol : kind?.symbol ?? "music.note" }
+    var kindLabel: String { isSavedRadio ? "Radio" : kind?.label ?? "" }
+    static let radioSymbol = "dot.radiowaves.left.and.right"
+    var symbol: String { isSavedRadio ? Self.radioSymbol : kind?.symbol ?? "music.note" }
 }

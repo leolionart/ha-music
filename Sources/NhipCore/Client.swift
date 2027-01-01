@@ -440,7 +440,7 @@ public final class Client {
         }
     }
 
-    private func tracks(inGenre genre: MediaItem, limit: Int) async throws -> [MediaItem] {
+    public func tracks(inGenre genre: MediaItem, limit: Int) async throws -> [MediaItem] {
         guard let id = Int(genre.itemId) else { return [] }
         return try await list("music/tracks/library_items", ["genre": [id], "limit": limit, "order_by": "random"], of: MediaItem.self)
     }

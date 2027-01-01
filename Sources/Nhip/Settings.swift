@@ -102,6 +102,11 @@ enum Saved {
         get { UserDefaults.standard.dictionary(forKey: "music.folders") as? [String: Data] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "music.folders") }
     }
+    /// Mã của các bài, album… đã bắt đầu radio, mới nhất đứng đầu.
+    static var radios: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "radios") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "radios") }
+    }
     static var player: String? {
         get { UserDefaults.standard.string(forKey: "player") }
         set { UserDefaults.standard.set(newValue, forKey: "player") }

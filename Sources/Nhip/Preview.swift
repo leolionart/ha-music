@@ -16,6 +16,7 @@ enum Preview {
     /// Trang web app định mở; chế độ thử không mở trình duyệt thật.
     static var opened: URL?
     static var isRequested: Bool { env["NHIP_PREVIEW"] != nil }
+    static var usesLocal: Bool { env["NHIP_LOCAL"] != nil || env["NHIP_MEDIA"] != nil }
 
     static func run(_ store: Store, statusButton: @escaping () -> NSView?, _ open: @escaping () -> NSWindow) {
         Task {
@@ -56,6 +57,7 @@ enum Preview {
                     }
                     exit(0)
                 }
+                if env["NHIP_RADIO"] != nil { try await radio(store, window, folder); exit(0) }
                 if env["NHIP_ERASE"] != nil { try await erase(store, window, folder); exit(0) }
                 if let path = env["NHIP_FOLDER"] { try await folders(store, window, folder, URL(filePath: path)); exit(0) }
                 if env["NHIP_STYLE"] != nil { try await style(store, window, folder); exit(0) }
@@ -495,7 +497,7 @@ enum Preview {
         let off = URL(filePath: ProcessInfo.processInfo.environment["NHIP_SCAN"]!), file = off.deletingPathExtension()
         var filter = LibraryFilter.saved(.track)
         filter.sort = .added
-        store.go(.library(.radio))
+        store.go(.radio)
         filter.save(.track)
         store.go(.library(.track))
         try await shot(window, folder, "50-truoc-quet")
@@ -509,7 +511,7 @@ enum Preview {
         print(store.message == "Có thêm 1 bài mới." ? "đạt:" : "HỎNG:", "báo số bài mới", store.message ?? "")
         filter.sort = .recent
         filter.save(.track)
-        store.go(.library(.radio)); try await Task.sleep(for: .milliseconds(300)); store.go(.library(.track))
+        store.go(.radio); try await Task.sleep(for: .milliseconds(300)); store.go(.library(.track))
         window.setContentSize(NSSize(width: 1300, height: 760))
         try await shot(window, folder, "52-rong")
         window.setContentSize(NSSize(width: 760, height: 600))
@@ -615,6 +617,25 @@ enum Preview {
         try await client.removeFromLibrary(list)
     }
 
+    /// NHIP_RADIO=1: chụp trang Radio và các bài của một bộ. Chỉ xem, không phát, nên dùng được với server trong LAN.
+    private static func radio(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
+        store.go(.radio)
+        for _ in 0..<80 where !store.shelf.answered { try await Task.sleep(for: .milliseconds(250)) }
+        for mix in store.shelf.mixes { print(mix.group, mix.title, "·", mix.detail, "·", mix.tracks.count) }
+        if let error = store.shelf.error { print("HỎNG:", error) }
+        try await shot(window, folder, "36-radio")
+        scroll(window.contentView, by: 560)
+        try await shot(window, folder, "37-radio-cuon")
+        guard let mix = store.shelf.mixes.first else { return print("HỎNG: không có bộ nào") }
+        store.go(.mix(mix))
+        try await shot(window, folder, "38-cac-bai")
+        store.back()
+        store.shelf.remember(mix.tracks[0])
+        window.setContentSize(NSSize(width: 1000, height: 560))
+        try await shot(window, folder, "39-radio-cua-ban")
+        store.shelf.forget(mix.tracks[0])
+    }
+
     /// NHIP_STYLE=1: menu lọc, gắn thể loại, bài cùng style, lưu radio. Tạo rồi tự xoá dữ liệu thử.
     private static func style(_ store: Store, _ window: NSWindow, _ folder: URL) async throws {
         func check(_ what: String, _ ok: () -> Bool) async throws {
@@ -632,7 +653,7 @@ enum Preview {
         try await shot(window, folder, "30-menu-loc")
         NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                          context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!, atStart: false)
-        store.go(.library(.radio))
+        store.go(.radio)
         store.tag(songs, add: [name], remove: [])
         try await check("gắn thể loại") { store.genres.contains { $0.name == name } }
         store.dialog = .tag([songs[0]])
@@ -640,7 +661,7 @@ enum Preview {
         store.dialog = nil
         store.go(.similar(songs[0]))
         try await shot(window, folder, "32-cung-style")
-        store.go(.library(.radio))
+        store.go(.radio)
         store.saveRadio(songs[0])
         try await check("lưu radio") { store.playlists.contains { $0.isSavedRadio && $0.title == name } }
         try await shot(window, folder, "33-radio")
@@ -651,7 +672,7 @@ enum Preview {
             try await check("bỏ radio") { !store.playlists.contains { $0.uri == radio.uri } }
         }
         if let genre = store.genres.first(where: { $0.name == name }) { try await store.client?.removeFromLibrary(genre) }
-        store.go(.library(.radio))
+        store.go(.radio)
         try await shot(window, folder, "35-radio-trong")
     }
 
